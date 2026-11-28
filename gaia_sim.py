@@ -464,4 +464,77 @@ def main(stdscr):
             # VIEW 1: Planetary Geochemistry & Active Clades
             safe_add(2, 1, f"O2 : {planet.o2:6.3f}% [{bar(planet.o2 * 2.8)}]  Ocean Fe2+: {planet.ocean_fe:5.1f}% [{bar(planet.ocean_fe, 12)}]", curses.color_pair(1))
             safe_add(3, 1, f"CO2: {planet.co2:6.3f}% [{bar(planet.co2 * 2.2)}]  O2 Curve  : {sparkline(planet.hist_o2, 24, 0.0, 28.0)}", curses.color_pair(3))
-            safe_add(4, 1, f"CH4: {planet.ch4:6.3f}% [{bar(planet.ch4 * 10.0)}]  Temp Curve: {sparkline(planet.hist_temp, 24, -25.
+            safe_add(4, 1, f"CH4: {planet.ch4:6.3f}% [{bar(planet.ch4 * 10.0)}]  Temp Curve: {sparkline(planet.hist_temp, 24, -25.0, 50.0)}", curses.color_pair(5))
+            safe_add(5, 0, "─" * w)
+
+            safe_add(6, 1, "LIVING CLADES             NICHE         MASS   OPT_T  O2_TOL  ATP_COST  GEN", curses.A_BOLD)
+            living = sorted(planet.living_clades, key=lambda c: -c.biomass)
+            row = 7
+            for c in living:
+                niche = c.genome.dominant_niche()
+                col = curses.color_pair(2) if niche in ("Oxy-Photo", "Aerobe") else (curses.color_pair(4) if niche == "Predator" else curses.color_pair(3))
+                line = f" {c.name:<24} {niche:<12} {c.biomass:6.1f}  {c.genome.opt_temp:4.1f}°C  {c.genome.o2_tolerance:5.1f}%   {c.genome.maintenance_cost:.3f}   G{c.generation}"
+                safe_add(row, 1, line, col)
+                row += 1
+
+            row += 1
+            safe_add(row, 0, "─" * w)
+            row += 1
+            safe_add(row, 1, "GEOLOGICAL & EVOLUTIONARY CHRONICLE", curses.A_BOLD)
+            row += 1
+            for ev in reversed(planet.events):
+                if row >= max_y - 2:
+                    break
+                safe_add(row, 2, f"• {ev}")
+                row += 1
+
+        else:
+            # VIEW 2: Phylogenetic Tree & 10-Gene Vector Inspector
+            all_clades = sorted(planet.clades.values(), key=lambda c: c.clade_id)
+            selected_idx = min(selected_idx, max(0, len(all_clades) - 1))
+            safe_add(2, 1, "PHYLOGENETIC LINEAGE TREE (Up/Down to inspect genome)", curses.A_BOLD)
+
+            # Build parent->children map
+            children_map: Dict[Optional[int], List[Clade]] = {}
+            for c in all_clades:
+                children_map.setdefault(c.parent_id, []).append(c)
+
+            tree_lines: List[Tuple[Clade, str]] = []
+
+            def walk(pid: Optional[int], prefix: str):
+                kids = children_map.get(pid, [])
+                for idx, kid in enumerate(kids):
+                    is_last = idx == len(kids) - 1
+                    branch = "└─" if is_last else "├─"
+                    status = f"{kid.biomass:5.1f}kg" if kid.extinct_mya is None else f"†{int(kid.extinct_mya)}MYA"
+                    tree_lines.append((kid, f"{prefix}{branch} {kid.name} [{status}]"))
+                    walk(kid.clade_id, prefix + ("  " if is_last else "│ "))
+
+            walk(None, "")
+            # Render scrollable tree on left, selected genome details on right
+            split_x = min(48, w // 2 + 2)
+            start_idx = max(0, selected_idx - (max_y - 8) // 2)
+            for i, (clade_obj, label) in enumerate(tree_lines[start_idx : start_idx + max_y - 5]):
+                actual_i = start_idx + i
+                is_sel = actual_i == selected_idx
+                attr = curses.A_REVERSE if is_sel else (curses.color_pair(2) if clade_obj.extinct_mya is None else curses.color_pair(4))
+                safe_add(3 + i, 1, label[: split_x - 2], attr)
+
+            if tree_lines:
+                sel_clade = tree_lines[selected_idx][0]
+                safe_add(2, split_x, f"GENOME INSPECTOR: {sel_clade.name}", curses.A_BOLD | curses.color_pair(1))
+                safe_add(3, split_x, f"Origin: {int(sel_clade.born_mya)} MYA | Parent: #{sel_clade.parent_id or 'LUCA'} | ATP Cost: {sel_clade.genome.maintenance_cost:.3f}")
+                for gi, gname in enumerate(GENE_NAMES):
+                    val = sel_clade.genome.genes[gi]
+                    g_bar = "█" * int(val * 16) + "░" * (16 - int(val * 16))
+                    safe_add(5 + gi, split_x, f"{gname:<15} [{g_bar}] {val:.2f}")
+
+        status_txt = "PAUSED" if paused else f"{speed}x"
+        controls = f" [Space] {status_txt} | [Tab] View | [+/-] Speed | [M] Mutate | [V] Volcano | [R] Reset | [Q] Quit "
+        safe_add(max_y - 1, 0, controls, curses.A_REVERSE)
+        stdscr.refresh()
+        time.sleep(0.04)
+
+
+if __name__ == "__main__":
+    curses.wrapper(main)

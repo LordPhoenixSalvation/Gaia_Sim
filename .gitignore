@@ -1,4 +1,7 @@
 __pycache__/
 *.pyc
-*.png
 *.csv
+
+# Keep the README screenshots; ignore ad-hoc captures elsewhere
+*.png
+!screenshots/*.png

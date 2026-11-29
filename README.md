@@ -129,12 +129,31 @@ forces plain characters, for terminals that mangle box drawing.
 
 ### Screenshots
 
-| | |
-|---|---|
-| ![Patches](screenshots/01-patches.png) | ![Phylogeny](screenshots/02-phylogeny.png) |
-| **Patches** — zones, substrates, life through time | **Phylogeny** — surviving branches, guild-coloured |
-| ![Carbon](screenshots/03-carbon-cycle.png) | ![Impact](screenshots/04-impact.png) |
-| **Carbon cycle** — reservoirs and conservation | **Catastrophe** — 75% impact, six million years on |
+Taken from a live run at seed 3, 2,000 Myr, rendered at 132x46 in a
+256-colour terminal.
+
+**Patches** — the five zones side by side: temperature, light, every substrate
+pool, and a biomass meter for each. Below, life through time; right, the
+biomass and guild breakdown beside the spore and detritus reservoirs.
+
+![Patches view](screenshots/01-patches.png)
+
+**Phylogeny** — a real tree built from the permanent genealogy. Living lineages
+coloured by guild, extinct forks dimmed with a `†`, each row carrying its zone
+and generation count.
+
+![Phylogeny view](screenshots/02-phylogeny.png)
+
+**Carbon cycle** — every reservoir with its share of the 120,000 Gt C budget, a
+composition strip, and five climate series over geological time. `C err` at top
+right is the conservation check.
+
+![Carbon cycle view](screenshots/03-carbon-cycle.png)
+
+**Catastrophe** — a 75% impact at 1,400 Myr, six million years on. The event
+banner is shown while the biosphere recovers.
+
+![Catastrophe view](screenshots/04-impact.png)
 
 ### What the views show
 

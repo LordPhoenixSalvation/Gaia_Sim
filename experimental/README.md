@@ -104,10 +104,62 @@ stream. Restoring the streams is what makes a resume honest -- a world stopped a
 150 Myr, saved, reloaded and run on to 300 is identical, row for row, to the same
 world run without interruption.
 
+## Roadmap
+
+The plan the two of us are working to. Nothing here is a promise of a date, and
+the "not done yet" items below are the honest gaps rather than a wish list.
+
+### Done
+
+**Phase A — instrumentation (6.0).** Coronal mass ejections on their own stream,
+random substreams for every new draw, a deterministic morphology vector, and
+save/resume with every random stream in the file.
+
+**Phase B — three genome axes (7.0).** Motility, rigidity and plasticity as genes
+that pay for themselves. Maintenance divisor and speciation distance pinned, so
+adding a gene cannot silently tax the planet or change what counts as a species.
+Grazing now reads living biomass rather than other lineages' predation genes.
+
+**Planetary perturbation hooks.** All four shocks are callable methods on `World`
+and every one conserves the 120,000 Gt C invariant: `impact(severity)`,
+`flood_basalt()`, `flare()`, `radiation(severity)`. The first three predate this
+work; `radiation()` is new in 6.0.
+
+### Next
+
+**Phase C — predator economics.** The open problem. Grazing is real, but a
+generalist carrying both phototrophy and a predation gene still out-earns a
+specialist, so `predation` never climbs past ~0.2 and predators are vanishingly
+rare (2 lineages of 97 at 4,000 Myr on the best seed, none on most). Needs a
+decision: a higher yield per bite, or grazing that reaches biomass the
+autotrophs cannot use — deep detritus, dark water.
+
+**Phototroph shading.** Specified in the original plan and not built. High-
+complexity, low-motility phototrophs in SHELF and shallow water should shade out
+simpler cells below them. There is no canopy term in the light model at all yet,
+so this is a real addition to the patch physics, not a tuning pass.
+
+### Later
+
+**Two-state plasticity.** The current gene is a continuous blend toward the local
+thermal and redox optimum. The original specification was *two discrete states* —
+a motile dispersal spore against a sessile adult, or a stress-hardened crisis
+form — swapped when conditions swing. That is a different mechanism and would
+need per-lineage state in the save. Worth doing only if the continuous version
+proves too weak to notice.
+
+**Draw-count lock.** A test that hashes the first N draws of the core stream and
+fails if a future change alters them, so a new feature cannot quietly reshuffle
+every seed. The parity checks exist as shell commands in this README; they are
+not yet a committed test.
+
+**A committed stress harness.** The 4,000 Myr, eight-seed run was done by hand.
+It should be one script that asserts the invariants — carbon error at zero,
+complexity only rising where the energy budget supports it, shocks stripping
+complexity and the spore bank rebuilding it — and reports failing seeds instead
+of tuning them away.
+
 ## Not done yet
 
-**Predators barely appear.** Grazing is real now, but a generalist carrying both
-phototrophy and a predation gene still out-earns a specialist, so `predation`
-never climbs past about 0.2. At 4,000 Myr the best seed has 2 predator lineages
-out of 97; most have none. Making specialist grazing pay needs a decision: more
-yield per bite, or grazing that reaches biomass autotrophs cannot use.
+See **Phase C** above. Predators are the clearest gap: the trophic loop is open,
+not closed, and closing it needs an economic decision before any code changes.

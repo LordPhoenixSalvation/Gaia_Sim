@@ -127,28 +127,46 @@ work; `radiation()` is new in 6.0.
 
 ### Next
 
-**Phase C — predator economics.** The open problem. Grazing is real, but a
-generalist carrying both phototrophy and a predation gene still out-earns a
-specialist, so `predation` never climbs past ~0.2 and predators are vanishingly
-rare (2 lineages of 97 at 4,000 Myr on the best seed, none on most). Needs a
-decision: a higher yield per bite, or grazing that reaches biomass the
-autotrophs cannot use — deep detritus, dark water.
+Worked in this order. The rule behind it: anything that changes the base ecology
+lands before anything calibrated against it, and the cheap safety nets go first
+because Phase D is large and will be touched for weeks.
 
-**Phototroph shading.** Specified in the original plan and not built. High-
-complexity, low-motility phototrophs in SHELF and shallow water should shade out
-simpler cells below them. There is no canopy term in the light model at all yet,
-so this is a real addition to the patch physics, not a tuning pass.
+**1. A committed stress harness and draw-count lock.** Not glamorous, and first
+for a reason. Twice already a change to how many numbers the core stream draws
+has silently reshuffled every seed — once when the primordial genome started
+drawing, once when `randrange(len(GENES))` grew. Both were caught by hand, hours
+apart, by luck. The harness should assert the invariants (carbon error at zero,
+complexity only rising where the energy budget supports it, shocks stripping
+complexity and the spore bank rebuilding it) across a fixed seed set and report
+failing seeds instead of tuning them away. The lock hashes the first N draws of
+the core stream and fails if a feature quietly moves them. Everything below is
+safer once this exists.
 
-**Prerequisite for Phase D.** Canopy competition on land and phototroph shading
-in water are the same light physics. Building them separately would mean writing
-the light model twice, so this lands first even though it is the smaller job.
+**2. Phototroph shading.** High-complexity, low-motility phototrophs in SHELF and
+shallow water should shade out simpler cells below them. There is no canopy term
+in the light model at all yet, so this is a real addition to the patch physics
+rather than a tuning pass.
 
-**Phase D — a terrestrial biosphere.** The largest item on this roadmap, and the
-one worth doing slowly. It sits last in this section because it is the most
-dependent — on shading for the light model, and on Phase C only in the sense that
-a closed trophic loop would make a land food web meaningful.
+It comes before predator economics for a specific reason: shading changes who
+wins the light in every sunlit patch, so any calibration of grazing done before
+it would have to be redone after. It is also the prerequisite for Phase D —
+canopy competition on land and phototroph shading in water are the same physics,
+and building them twice would be silly.
 
-Nothing in Phase D should start until the two items above it are settled.
+**3. Phase C — predator economics.** The open problem, and the smallest of the
+three. Grazing is real now, but a generalist carrying both phototrophy and a
+predation gene still out-earns a specialist, so `predation` never climbs past
+~0.2 and predators are vanishingly rare — 2 lineages of 97 at 4,000 Myr on the
+best seed, none on most.
+
+Needs a decision before any code: **a higher yield per bite, or grazing that
+reaches biomass the autotrophs cannot use** — deep detritus, dark water. The
+second is the more interesting answer because it opens a niche rather than
+inflating a number, but it is also more work. Both should be run and their
+lineage counts compared before choosing.
+
+**4. Phase D — a terrestrial biosphere.** The largest item on this roadmap, and
+the one worth doing slowly. Nothing in it should start until 1–3 are settled.
 
 The problem is not that life fails on land — it is that land is not a different
 place. `LAND` is a `Patch` like any other: same fields, same physics, only
@@ -174,12 +192,11 @@ has to restart colonisation from spores.
 *Desiccation as a selection pressure.* Once soil exists and dries out, aridity
 becomes a real mortality term, and the existing genes start to mean something on
 land: rigidity as desiccation tolerance, sessility as anchorage, plasticity as the
-crisis form. This is where the two-state plasticity in *Later* would earn its keep.
+crisis form. This is where the two-state plasticity in *Later* would earn its
+keep.
 
 *Plant-grade morphology.* Height and canopy, roots reaching the soil water,
-and a growth form that invests biomass in structure rather than turnover. Note
-that phototroph shading is a prerequisite — canopy competition is the same light
-physics, and doing it twice would be silly.
+and a growth form that invests biomass in structure rather than turnover.
 
 Constraint that must not slip: soil carbon and soil water are pools inside the
 120,000 Gt C budget with the same zero-error invariant as everything else.
@@ -191,18 +208,8 @@ thermal and redox optimum. The original specification was *two discrete states* 
 a motile dispersal spore against a sessile adult, or a stress-hardened crisis
 form — swapped when conditions swing. That is a different mechanism and would
 need per-lineage state in the save. Worth doing only if the continuous version
-proves too weak to notice.
-
-**Draw-count lock.** A test that hashes the first N draws of the core stream and
-fails if a future change alters them, so a new feature cannot quietly reshuffle
-every seed. The parity checks exist as shell commands in this README; they are
-not yet a committed test.
-
-**A committed stress harness.** The 4,000 Myr, eight-seed run was done by hand.
-It should be one script that asserts the invariants — carbon error at zero,
-complexity only rising where the energy budget supports it, shocks stripping
-complexity and the spore bank rebuilding it — and reports failing seeds instead
-of tuning them away.
+proves too weak to notice, and best timed with the desiccation work above, where
+a crisis form would finally mean something.
 
 ## Not done yet
 

@@ -127,6 +127,15 @@ consistent across views. On an 8-colour terminal it falls back to the basic
 eight without complaint; with no colour at all it still reads fine. `--ascii`
 forces plain characters, for terminals that mangle box drawing.
 
+### Screenshots
+
+| | |
+|---|---|
+| ![Patches](screenshots/01-patches.png) | ![Phylogeny](screenshots/02-phylogeny.png) |
+| **Patches** — zones, substrates, life through time | **Phylogeny** — surviving branches, guild-coloured |
+| ![Carbon](screenshots/03-carbon-cycle.png) | ![Impact](screenshots/04-impact.png) |
+| **Carbon cycle** — reservoirs and conservation | **Catastrophe** — 75% impact, six million years on |
+
 ### What the views show
 
 **Patches** (default) — the five zones with temperature, light and every
@@ -137,13 +146,15 @@ biomass, lineage count and guild count as sparklines over the whole run. On
 the right: whole-planet biomass against its peak, the guild breakdown as bars,
 and the spore and detritus reservoirs.
 
-**Phylogeny** — living lineages as a tree, indented by ancestry, coloured by
-guild, with the zone each one is dominant in and its generation count. A
-`†` marks lineages that survive only as spores. `↑`/`↓` moves the highlight.
+**Phylogeny** — a real tree, built from a permanently recorded genealogy.
+Surviving lineages are coloured by guild; extinct forks are dimmed with a `†`,
+so you can see the branches that led to what is alive now. Each row carries its
+zone and generation. `↑`/`↓` moves the highlight.
 
 **Carbon cycle** — every reservoir with its share of the 120,000 Gt C total,
-a conservation check that should sit at zero, and atmospheric O₂, CH₄, ice and
-weathering, with temperature and oxygen as sparklines over time.
+a conservation check that should sit at zero, atmospheric O₂, CH₄, ice and
+weathering, a 100% composition strip, and five climate series over geological
+time (temperature, O₂, CH₄, ice, silicate weathering).
 
 The chronicle at the bottom is the event log: speciations, extinctions, impacts,
 and each extinction reports how long the lineage lasted.

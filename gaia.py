@@ -241,6 +241,10 @@ class World:
 
         self.clades: List[Clade] = []
         self.fossils: List[Clade] = []
+        # permanent, tiny genealogy: id -> (parent, name, guild, born, died).
+        # Kept even after a lineage is culled, so the phylogeny view can show
+        # the branches that led to the survivors rather than a flat list.
+        self.genealogy = {}
         self.next_id = 1
         self.history = []
         self.chronicle = []
@@ -286,6 +290,7 @@ class World:
         c.bio[patch.name] = 1.2
         patch.dic = max(0.0, patch.dic - 1.2)
         self.clades.append(c)
+        self.genealogy[c.id] = (parent, c.name, c.guild, c.born, None)
         return c
 
     def living(self):
@@ -642,6 +647,7 @@ class World:
                       bio={src: moved}, generation=c.generation + 1, guild=c.guild)
             self.next_id += 1
             self.clades.append(d)
+            self.genealogy[d.id] = (c.id, d.name, d.guild, d.born, None)
             self.log(f"{d.name} buds from {c.name} ({d.guild})")
 
 
@@ -670,6 +676,9 @@ class World:
 
         for d in deaths:
             self.log(f"{d.name} goes extinct after {self.myr - d.born:.0f} Myr")
+            rec = self.genealogy.get(d.id)
+            if rec is not None:
+                self.genealogy[d.id] = rec[:4] + (d.died,)
 
         # 6. cull bookkeeping, keep fossil record bounded -----------------
         if len(self.clades) > 400:
@@ -688,6 +697,7 @@ class World:
             s = stats(self)
             self.history.append(dict(
                 myr=self.myr, biomass=s["biomass"], guilds=s["guilds"],
+                ice=self.ice, ch4=self.atm_ch4, weathering=self.weathering,
                 lineages=s["lineages"], o2=self.atm_o2, co2=self.atm_co2,
                 temp=self.temp, spores=s["spores"], detritus=s["detritus"],
             ))
@@ -821,13 +831,13 @@ GLYPHS_UNICODE = dict(
     tree_mid="\u251c", tree_end="\u2514", tree_vert="\u2502", tree_h="\u2500",
     bar_full="\u2588", bar_parts=" \u258f\u258e\u258d\u258c\u258b\u258a\u2589\u2588",
     spark="\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588",
-    dot="\u00b7", dash="\u2013", dagger="\u2020",
+    dot="\u00b7", dash="\u2013", dagger="\u2020", track="\u2591",
 )
 GLYPHS_ASCII = dict(
     h="-", v="|", tl="+", tr="+", bl="+", br="+",
     tree_mid="|", tree_end="+", tree_vert="|", tree_h="-",
     bar_full="#", bar_parts=" .:-=+*#@", spark=".:-=+*#@",
-    dot=".", dash="-", dagger="+",
+    dot=".", dash="-", dagger="+", track=".",
 )
 
 GUILD_ORDER = ["chemolithotroph", "phototroph", "aerobe", "fermenter", "predator"]
@@ -964,6 +974,20 @@ class Screen:
             self.put(y, x + 2, " " + title + " ", self.th["title"] | curses.A_BOLD)
 
 
+def tracked_bar(frac, width, g, th, colour):
+    """Bar on a dim track, so stacked rows stay legible as separate readings."""
+    width = max(0, width)
+    if width == 0:
+        return []
+    filled = max(0.0, min(1.0, 0.0 if frac != frac else frac)) * width
+    whole = int(filled)
+    parts = g["bar_parts"]
+    idx = int((filled - whole) * (len(parts) - 1)) if whole < width else 0
+    fill = g["bar_full"] * whole + (parts[idx] if idx > 0 else "")
+    fill = fill[:width]
+    return [(fill, colour), (g["track"] * (width - len(fill)), th["dim"] | curses.A_DIM)]
+
+
 def bar(frac, width, g):
     """Sub-cell accurate horizontal bar."""
     frac = 0.0 if frac != frac else max(0.0, min(1.0, frac))
@@ -1049,7 +1073,7 @@ def _summary(S, w, s):
 
 def _patch_table(S, y, x0, w):
     th, g = S.th, S.th.g
-    heads = [(9, "PATCH"), (6, "TEMP"), (6, "LIGHT"), (9, "BIOMASS"), (6, ""),
+    heads = [(9, "PATCH"), (6, "TEMP"), (6, "LIGHT"), (9, "BIOMASS"), (7, ""),
              (8, "DIC"), (7, "H\u2082"), (6, "Fe"), (7, "DET")]
     cx = x0
     for width, name in heads:
@@ -1076,7 +1100,9 @@ def _patch_table(S, y, x0, w):
         S.put(yy, cx, f"{p.temp:5.0f}\u00b0C", hot); cx += 6
         S.put(yy, cx, f"{p.light:6.2f}", th["warn"] if p.light > 0.2 else th["dim"]); cx += 6
         S.put(yy, cx, f"{mass:9.1f}", th["life"]); cx += 9
-        S.put(yy, cx, bar(mass / peak if peak else 0.0, 5, g), th["life"]); cx += 6
+        for chunk, attr in tracked_bar(mass / peak if peak else 0.0, 6, g, th, th["life"]):
+            S.put(yy, cx, chunk, attr)
+        cx += 7
         S.put(yy, cx, f"{p.dic:8.0f}", 0); cx += 8
         S.put(yy, cx, f"{p.h2:7.1f}", th["violet"] if p.h2 > 1 else th["dim"]); cx += 7
         S.put(yy, cx, f"{p.fe:6.1f}", th["bad"] if p.fe > 20 else th["dim"]); cx += 6
@@ -1115,16 +1141,22 @@ def _view_patches(S, y0, ph, w, s):
     lh = y0 + ph - ly
     if lh >= 6:
         S.panel(ly, 1, lh, left_w, "LIFE THROUGH TIME")
-        hist = [r["biomass"] for r in w.history]
-        S.put(ly + 1, 3, "biomass  ", th["dim"])
-        S.put(ly + 2, 3, spark(hist, left_w - 6, g),
-              th["life"] if _trend(hist) >= 0 else th["alert"])
-        if lh >= 8:
-            S.put(ly + 4, 3, "lineages ", th["dim"])
-            S.put(ly + 5, 3, spark([r["lineages"] for r in w.history], left_w - 6, g), th["title"])
-        if lh >= 10:
-            S.put(ly + 7, 3, "guilds   ", th["dim"])
-            S.put(ly + 8, 3, spark([r["guilds"] for r in w.history], left_w - 6, g), th["water"])
+        series = [("biomass ", [r["biomass"] for r in w.history],
+                   th["life"] if _trend([r["biomass"] for r in w.history]) >= 0 else th["alert"], "{:,.0f}"),
+                  ("lineages", [r["lineages"] for r in w.history], th["title"], "{:,.0f}"),
+                  ("guilds  ", [r["guilds"] for r in w.history], th["water"], "{:,.0f}"),
+                  ("spores  ", [r["spores"] for r in w.history], th["gold"], "{:,.0f}")]
+        room = lh - 2                       # rows inside the panel
+        per = max(2, room // len(series))
+        for i, (label, data, attr, fmt) in enumerate(series):
+            sy = ly + 1 + i * per
+            if sy + 1 >= ly + lh - 1:
+                break
+            S.put(sy, 3, label, th["dim"])
+            S.put(sy, 3 + len(label) + 1, spark(data, left_w - 22, g), attr)
+            if data:
+                last = fmt.format(data[-1]).strip()
+                S.put(sy, max(4, left_w - len(last) - 3), last, attr | curses.A_BOLD)
 
     if not wide:
         return
@@ -1166,33 +1198,59 @@ def _view_patches(S, y0, ph, w, s):
         S.put(sy + 6, rx + 2, spark([r["detritus"] for r in w.history], rw - 5, g), th["dim"])
 
 
-def _view_phylogeny(S, y0, ph, w, s, sel):
-    th, g = S.th, S.th.g
-    S.panel(y0, 1, ph, S.w - 2, "PHYLOGENY")
-    living = sorted(w.living(), key=lambda c: -c.total)
-    by_parent = {}
-    for c in living:
-        by_parent.setdefault(c.parent, []).append(c)
-    rows = []
-    budget = max(1, ph - 6)
+def _lineage_tree(w, living, budget, g):
+    """Rows of (id_or_clade, prefix, alive, compressed_depth).
 
-    def walk(node, prefix, last, depth):
+    Rebuilt from the persistent genealogy so a lineage whose parent has died
+    still hangs off the branch it came from. Runs of dead ancestors with a
+    single surviving descendant are collapsed - otherwise every row carries a
+    dozen '†' rows of pure noise.
+    """
+    g_end, g_mid, g_h, g_vert = g["tree_end"], g["tree_mid"], g["tree_h"], g["tree_vert"]
+    gen = w.genealogy
+    live_by_id = {c.id: c for c in living}
+    relevant = set(live_by_id)
+    for cid in live_by_id:
+        cur, guard = gen.get(cid, (None,))[0], 0
+        while cur in gen and guard < 4000:
+            relevant.add(cur)
+            cur = gen[cur][0]
+            guard += 1
+    kids = {}
+    for cid in relevant:
+        par = gen[cid][0]
+        if par in relevant:
+            kids.setdefault(par, []).append(cid)
+    for v in kids.values():
+        v.sort(key=lambda c: -live_by_id[c].total if c in live_by_id else 0.0)
+
+    rows = []
+
+    def chain(cid):
+        """Descend through dead nodes that have exactly one relevant child."""
+        while cid not in live_by_id and len(kids.get(cid, ())) == 1:
+            cid = kids[cid][0]
+        return cid
+
+    def walk(cid, prefix, last, depth):
         if len(rows) >= budget:
             return
-        conn = "" if depth == 0 else (g["tree_end"] if last else g["tree_mid"]) + g["tree_h"]
-        rows.append((node, prefix + conn))
-        kids = by_parent.get(node.id, [])
-        nxt = prefix if depth == 0 else prefix + ("   " if last else g["tree_vert"] + "  ")
-        for i, k in enumerate(kids):
-            walk(k, nxt, i == len(kids) - 1, depth + 1)
+        cid = chain(cid)
+        conn = "" if depth == 0 else (g_end if last else g_mid) + g_h
+        if len(prefix) > 20:                 # keep deep branches from crowding out the name
+            prefix = g["dot"] * 2 + prefix[-(20 - 2):]
+        rows.append((cid, prefix + conn, cid in live_by_id))
+        children = kids.get(cid, [])
+        nxt = prefix if depth == 0 else prefix + ("  " if last else g_vert + " ")
+        for i, k in enumerate(children):
+            walk(k, nxt, i == len(children) - 1, depth + 1)
 
-    roots = by_parent.get(None, [])
+    roots = [c for c in relevant if gen[c][0] not in relevant]
+    roots.sort(key=lambda c: -live_by_id[c].total if c in live_by_id else 0.0)
     for i, r in enumerate(roots):
         walk(r, "", i == len(roots) - 1, 0)
-    seen = {id(r[0]) for r in rows}
-    for c in living:
-        if id(c) not in seen and len(rows) < budget:
-            rows.append((c, ""))
+    return rows
+
 
     name_w = max(14, min(S.w - 48, 42))
     x_id, x_name = 3, 8
@@ -1228,6 +1286,69 @@ def _view_phylogeny(S, y0, ph, w, s, sel):
         S.put(y0 + ph - 2, 4, f"\u2026 {len(living) - budget} more lineages", th["dim"])
 
 
+def _view_phylogeny(S, y0, ph, w, s, sel):
+    th, g = S.th, S.th.g
+    S.panel(y0, 1, ph, S.w - 2, "PHYLOGENY")
+    living = sorted(w.living(), key=lambda c: -c.total)
+    budget = max(1, ph - 6)
+    rows = _lineage_tree(w, living, budget, g)
+    live_by_id = {c.id: c for c in living}
+
+    name_w = max(14, min(S.w - 52, 46))
+    x_id, x_name = 3, 8
+    x_guild = x_name + name_w + 1
+    x_mass = x_guild + 14
+    x_patch = x_mass + 9
+    x_gen = x_patch + 9
+    S.put(y0 + 2, x_id, f"{'ID':>4s} ", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_name, f"{'LINEAGE':<{name_w}s} ", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_guild, f"{'GUILD':<13s} ", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_mass, f"{'MASS':>8s}", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_patch, f"{'ZONE':<8s}", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_gen, "GEN", th["dim"] | curses.A_BOLD)
+    S.rule(y0 + 3, 3, S.w - 3, th["dim"])
+
+    shown = rows[:budget]
+    for i, (cid, tree, alive) in enumerate(shown):
+        yy = y0 + 4 + i
+        if yy >= y0 + ph - 1:
+            break
+        if i == sel:
+            S.put(yy, 2, " " * (S.w - 4), curses.A_REVERSE)
+        bg = curses.A_REVERSE if i == sel else 0
+        c = live_by_id.get(cid)
+        meta = w.genealogy.get(cid, (None, "?", "?", 0, None))
+        if c is None:                      # ancestor, extinct before today
+            name = _clip(tree + g["dagger"] + meta[1], name_w)
+            S.put(yy, x_id, f"{cid:>4d} ", th["dim"] | bg)
+            S.put(yy, x_name, f"{name:<{name_w}s} ", th["dim"] | bg)
+            S.put(yy, x_guild, f"{GUILD_SHORT.get(meta[2], meta[2]):<13s} ", th["dim"] | bg)
+            S.put(yy, x_mass, f"{'':8s}", th["dim"] | bg)
+            S.put(yy, x_patch, f"{'-':<8s}", th["dim"] | bg)
+            S.put(yy, x_gen, "-", th["dim"] | bg)
+            continue
+        dorm = c.total < 0.5
+        tag = g["dagger"] + " " if dorm else ""
+        name = _clip(tree + tag + c.name, name_w)
+        S.put(yy, x_id, f"{c.id:>4d} ", th["dim"] | bg)
+        S.put(yy, x_name, f"{name:<{name_w}s} ", (th["dim"] if dorm else th.guild(c.guild)) | bg)
+        S.put(yy, x_guild, f"{GUILD_SHORT.get(c.guild, c.guild):<13s} ", th.guild(c.guild) | bg)
+        S.put(yy, x_mass, f"{c.total:8.2f}", (th["dim"] if dorm else th["life"]) | bg)
+        zone = c.top_patch() or "-"
+        S.put(yy, x_patch, f"{zone:<8s}", th["water"] | bg)
+        S.put(yy, x_gen, f"{c.generation:<3d}", th["dim"] | bg)
+
+    remaining = len(living) - sum(1 for r in shown if r[2])
+    if len(shown) < len(rows) or remaining > 0:
+        parts = []
+        if len(rows) > len(shown):
+            parts.append(f"{len(rows) - len(shown)} branches not shown")
+        if remaining > 0:
+            parts.append(f"{remaining} more lineages")
+        note = ", ".join(parts)
+        S.put(y0 + ph - 2, max(3, S.w - 4 - len(note)), note, th["dim"])
+
+
 def _view_carbon(S, y0, ph, w, s):
     th, g = S.th, S.th.g
     wide = S.w >= 104
@@ -1251,12 +1372,39 @@ def _view_carbon(S, y0, ph, w, s):
         S.put(yy, 32, f"{pct:5.1f}%", th["dim"])
         if bw > 4:
             S.put(yy, 39, bar(pct / 100.0, bw, g), attr)
-    bottom = y0 + 2 + len(rows) + 1
+
+    # composition strip: every reservoir as one row of 100%, in order
+    sy = y0 + 2 + len(rows) + 2
+    if sy < y0 + ph - 4:
+        S.put(sy, 3, "composition", th["dim"])
+        strip_w = left_w - 6
+        x = 3
+        for name, val, attr in rows:
+            seg = int(round(strip_w * (val / tots if tots else 0.0)))
+            if seg <= 0:
+                continue
+            S.put(sy + 1, x, g["bar_full"] * min(seg, 3 + strip_w - x), attr)
+            x += seg
+            if x >= 3 + strip_w:
+                break
+
+    bottom = y0 + 2 + len(rows) + 5
     if bottom < y0 + ph - 1:
         err = w.carbon_error()
         ec = th["good"] if abs(err) < 1e-9 else (th["warn"] if abs(err) < 1e-6 else th["alert"])
         S.put(bottom, 3, f"total {tots:,.1f} Gt C", th["dim"])
         S.put(bottom, 26, f"conservation {err:+.2e}", ec | curses.A_BOLD)
+        if bottom + 1 < y0 + ph - 1:
+            S.put(bottom + 1, 3, "nothing is created or destroyed - every flux is audited", th["dim"])
+        for j, (label, key, attr) in enumerate(
+                [("atmospheric CO\u2082", "co2", th["water"]),
+                 ("living biomass", "biomass", th["life"])]):
+            sy2 = bottom + 3 + j * 3
+            if sy2 + 1 >= y0 + ph - 1:
+                break
+            data = [r.get(key, 0.0) for r in w.history]
+            S.put(sy2, 3, label, th["dim"])
+            S.put(sy2 + 1, 3, spark(data, left_w - 6, g), attr)
 
     if not wide:
         return
@@ -1271,15 +1419,21 @@ def _view_carbon(S, y0, ph, w, s):
     for i, (name, val, attr) in enumerate(items):
         S.put(y0 + 2 + i, rx + 2, f"{name:<11s}", th["dim"])
         S.put(y0 + 2 + i, rx + 13, f"{val:>10s}", attr | curses.A_BOLD)
-    yy = y0 + 2 + len(items) + 1
-    if yy + 3 < y0 + ph:
-        S.put(yy, rx + 2, "temperature", th["dim"])
-        th_hist = [r["temp"] for r in w.history]
-        S.put(yy + 1, rx + 2, spark(th_hist, rw - 5, g),
-              th["alert"] if _trend(th_hist) > 0 else th["water"])
-        if yy + 3 < y0 + ph:
-            S.put(yy + 3, rx + 2, "atmospheric O\u2082", th["dim"])
-            S.put(yy + 4, rx + 2, spark([r["o2"] for r in w.history], rw - 5, g), th["life"])
+
+    series = [("temperature", [r["temp"] for r in w.history],
+               th["alert"] if _trend([r["temp"] for r in w.history]) > 0 else th["water"]),
+              ("atmospheric O\u2082", [r["o2"] for r in w.history], th["life"]),
+              ("methane CH\u2084", [r.get("ch4", 0.0) for r in w.history], th["warn"]),
+              ("ice cover", [r.get("ice", 0.0) for r in w.history], th["water"]),
+              ("silicate weathering", [r.get("weathering", 0.0) for r in w.history], th["dim"])]
+    sy = y0 + 2 + len(items) + 1
+    per = max(2, (y0 + ph - 1 - sy) // len(series))
+    for i, (label, data, attr) in enumerate(series):
+        yy = sy + i * per
+        if yy + 1 >= y0 + ph - 1:
+            break
+        S.put(yy, rx + 2, label, th["dim"])
+        S.put(yy + 1, rx + 2, spark(data, rw - 5, g), attr)
 
 
 def _chronicle(S, y, h, w):

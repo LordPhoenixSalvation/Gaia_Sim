@@ -2,6 +2,63 @@
 
 All notable changes to Gaia Sim. Times are the model's own; dates are real.
 
+## [7.0] — 2026-11-29
+
+Phase B: the genome grows three real axes, and they are allowed to matter.
+Unlike 6.0 this *does* change the model, so a v6 seed no longer replays the
+same history. `--no-new-axes` restores it exactly.
+
+### Added
+
+- **`rigidity` (gene 10).** A cell wall or carapace. Absorbs abiotic shock —
+  bolides, UV, burial, temperature swing — through `World.toughness()`, and cuts
+  the chance an impact blanks a patch outright. Pays for itself twice: +0.9
+  maintenance, and a 30% slower growth rate. Deliberately *not* anti-predation,
+  which stays `armor`'s job: two genes doing one job means one goes vestigial.
+- **`plasticity` (gene 11).** A lineage expresses its genome through
+  `World.expressed()`, which blends the standing genome toward the local
+  optimum — thermal, and redox. With O2 present it leans on oxygenic
+  photosynthesis and respiration; without it, toward fermentation. Nothing is
+  stored, so the "two states" cost no state: it switches as the patch swings,
+  and the standing genome pays 1.6 maintenance for the ability.
+- **Motility (gene 9) is now a real axis**, not a colonisation die-roll. Four
+  effects: a 55% substrate advantage for settled cells in the benthos, an
+  O2-gated swimming tax, a grazing multiplier, and actual biomass migration
+  between adjacent patches toward emptier water. Biomass is moved, never created.
+- **Grazing on living biomass.** `a["prey"]` was previously the sum of other
+  lineages' predation genes, which meant predators could only appear where
+  something was already a predator. It is now the living biomass in the patch,
+  which is what active grazing actually is.
+- **Complexity counts the new axes** as capabilities, so the ceiling is 11.
+
+### Changed
+
+- The maintenance divisor is pinned to `BASE_GENE_N = 10`, and `Genome.distance`
+  is pinned to the ten core genes. Adding a gene must not tax the planet or
+  change what counts as a species.
+- The new axes mutate on their own stream (`rng_trait`), and primordial genomes
+  set them rather than drawing them, so the core random sequence is untouched.
+
+### Saves
+
+- Save format is now **version 7** (the payload gained the `axes` flag and the
+  `trait` stream). v7 still **reads version-6 saves**: the two new genes are
+  zero-filled and the trait stream is reseeded from the seed, so a v6 world
+  continues with the new axes off rather than failing to load.
+
+### Verified
+
+- With `--no-new-axes`, a 300 Myr seed-0 run is identical to v6 on all twelve
+  shared columns.
+- Eight seeds to 4,000 Myr: `carbon_err` ≤ 1.5e-13 (float noise on 120,000 Gt C),
+  migration included.
+- Plasticity does **not** go to fixation: at 4,000 Myr its biomass-weighted mean
+  is 0.011–0.097 and no lineage exceeds 0.23. The tax is doing its job.
+- Motility sorts by habitat as intended: settled lineages in VENT and SHELF
+  (mean 0.04) run lower than swimmers in OCEAN (0.07).
+- Predators emerge, but rarely and late (seed 3 at 4,000 Myr: 2 lineages). The
+  trophic loop is open, not roaring.
+
 ## [6.0] — 2026-11-29
 
 Phase A of the expansion: mechanism and instrumentation, with no new genes.

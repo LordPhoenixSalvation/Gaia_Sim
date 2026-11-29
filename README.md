@@ -10,10 +10,12 @@ erupt, and occasionally something very large hits it.
 Life is expected to survive all of that and keep diversifying. Genomes die.
 Life as a whole continues.
 
-> **Experimental builds** live in [`experimental/`](experimental/). Currently
-> `gaia_v6.py`: an addition-only expansion (coronal mass ejections, random
+> **Experimental builds** live in [`experimental/`](experimental/).
+> `gaia_v6.py` is an addition-only expansion (coronal mass ejections, random
 > substreams, a morphology readout, save/resume) that reproduces this build's
-> output byte for byte. Unsupported, and may change.
+> output byte for byte. `gaia_v7.py` adds three genome axes -- motility,
+> rigidity, plasticity -- which do change the model. Unsupported, and may
+> change.
 
 ```
   GAIA v5  open-ended biosphere                                              ANOXIC  1,400 MYR   +30.1°C   O2  0.00T   CO2 18,995

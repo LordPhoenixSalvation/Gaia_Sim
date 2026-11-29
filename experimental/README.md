@@ -139,8 +139,16 @@ complexity, low-motility phototrophs in SHELF and shallow water should shade out
 simpler cells below them. There is no canopy term in the light model at all yet,
 so this is a real addition to the patch physics, not a tuning pass.
 
-**Phase D — a terrestrial biosphere.** The largest of these, and the one worth
-doing slowly.
+**Prerequisite for Phase D.** Canopy competition on land and phototroph shading
+in water are the same light physics. Building them separately would mean writing
+the light model twice, so this lands first even though it is the smaller job.
+
+**Phase D — a terrestrial biosphere.** The largest item on this roadmap, and the
+one worth doing slowly. It sits last in this section because it is the most
+dependent — on shading for the light model, and on Phase C only in the sense that
+a closed trophic loop would make a land food web meaningful.
+
+Nothing in Phase D should start until the two items above it are settled.
 
 The problem is not that life fails on land — it is that land is not a different
 place. `LAND` is a `Patch` like any other: same fields, same physics, only
@@ -166,7 +174,7 @@ has to restart colonisation from spores.
 *Desiccation as a selection pressure.* Once soil exists and dries out, aridity
 becomes a real mortality term, and the existing genes start to mean something on
 land: rigidity as desiccation tolerance, sessility as anchorage, plasticity as the
-crisis form. This is where the two-state plasticity above would earn its keep.
+crisis form. This is where the two-state plasticity in *Later* would earn its keep.
 
 *Plant-grade morphology.* Height and canopy, roots reaching the soil water,
 and a growth form that invests biomass in structure rather than turnover. Note

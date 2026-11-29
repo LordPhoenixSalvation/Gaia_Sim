@@ -11,16 +11,44 @@ Life is expected to survive all of that and keep diversifying. Genomes die.
 Life as a whole continues.
 
 ```
-GAIA v5  |  1,400 MYR  |  +31.3C  |  ANOXIC  |  O2  0.11T  CO2 19,739
-
-LIFE  849.4 Gt C   spores  158.2   detritus   536.2   lineages 108   guilds  4   C err +0.00e+00
-
-PATCH      TEMP  LIGHT   BIOMASS      DIC      O2      H2      Fe      DET
-VENT        93C   0.00      71.5   4842.4  106.75   119.9    59.7     51.1
-DEEP        22C   0.00     150.0  19754.8  106.13     6.9    88.3    111.5
-SHELF       29C   0.55     208.9  22866.2  112.47     2.0    39.5    119.3
-OCEAN       31C   1.00     255.4  28737.0  110.68     1.0     9.7    131.0
-LAND        33C   1.00     163.6   2912.1  109.81     0.4    29.7    123.3
+  GAIA v5  open-ended biosphere                                ANOXIC  1,400 MYR   +31.3°C   O2  0.11T   CO2 19,739
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  LIFE 849.4 Gt C   spores 158   detritus 536   lineages 108   guilds 4/5                            C err +0.0e+00
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ┌─ PATCHES ──────────────────────────────────────────────────────────┐ ┌─ WHOLE PLANET ───────────────────────────┐
+ │ PATCH      TEMP LIGHT  BIOMASS           DIC     H₂    Fe    DET   │ │                                          │
+ │ ────────────────────────────────────────────────────────────────   │ │ ▇▇▆▇█▇▇▇▇▇▇▇▆▆▃▅▆▆▆▇▅▅▅▅▆▆▅▁▂▃▄▄▅▅▆▆▆▇▇  │
+ │ VENT        93°  0.00     71.5█▍        4842  119.9  59.7     51   │ │ peak 864    min 7                        │
+ │ DEEP        22°  0.00    150.0██▉      19755    6.9  88.3    112   │ │                                          │
+ │ SHELF       29°  0.55    208.9████     22866    2.0  39.5    119   │ │ now  849.4 Gt C                          │
+ │ OCEAN       31°  1.00    255.4█████    28737    1.0   9.7    131   │ │ ███████████████████████████ 98% of peak  │
+ │ LAND        33°  1.00    163.6███▏      2912    0.4  29.7    123   │ └──────────────────────────────────────────┘
+ └────────────────────────────────────────────────────────────────────┘
+                                                                        ┌─ GUILDS ─────────────────────────────────┐
+ ┌─ LIFE THROUGH TIME ────────────────────────────────────────────────┐ │                                          │
+ │ biomass                                                            │ │ chemolithotroph ████████████████    561  │
+ │ ▇▇▇▇▇▇▇▇▇▇█▆▇▇▆▆▁▄▆▆▅▇▇▇▇▇▇▆▇▇▇▇▇▇▇▇▇▆▆▄▆▆▆▆▇▆▆▆▆▆▆▆▃▄▅▅▅▆▆▆▆▇▇▇   │ │ phototroph      ███████▎            257  │
+ │                                                                    │ │ aerobe          ▋                    23  │
+ │ lineages                                                           │ │ predator        ▎                     9  │
+ │ ▆▆▇▇▇▇▆▆▇▆▆▆▆▆▅▅▅▅▅▆▇▇██▇▆▅▅▅▅▄▆▆▆▇▇▆▅▅▄▄▅▄▃▃▃▂▁▁▁▁▁▁▁▂▁▂▂▃▃▄▄▅▅   │ │                                          │
+ │                                                                    │ └──────────────────────────────────────────┘
+ │ guilds                                                             │
+ │ █████▁▁▁▁▁▁█████████▁▁▁▁▁▁▁▁▁▁██████████████████████████████████   │ ┌─ SPORES / DETRITUS ──────────────────────┐
+ │                                                                    │ │                                          │
+ │                                                                    │ │ spores    158                            │
+ │                                                                    │ │ ▁▁▁▁▂▂▃▃▄▄▄▅▅▅▅▆▇▇▆▇▇▆▇▇▇▇▆▃▄▄▅▅▅▆▆▆▇▇█  │
+ │                                                                    │ │                                          │
+ │                                                                    │ │ detritus  536                            │
+ │                                                                    │ │ ▆▆▆▆▅▅▄▄▃▃▂▂▂▃▇▆▅▄▅▅▅▅▅▄▄▄▄█▇▆▅▄▃▃▂▂▁▁▁  │
+ │                                                                    │ │                                          │
+ │                                                                    │ │                                          │
+ └────────────────────────────────────────────────────────────────────┘ └──────────────────────────────────────────┘
+ ┌─ CHRONICLE ──────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │   1,396  Aquimorpha buds from Caphilus (phototroph)                                                              │
+ │   1,396  Halphaga buds from Mephilus (chemolithotroph)                                                           │
+ │   1,396  Sulvora goes extinct after 13 Myr                                                                       │
+ └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+  space pause  +/- 6.0 Myr/s  tab view  a impact  v basalt  f flare  r rerun  q quit
 ```
 
 ## Requirements
@@ -28,6 +56,9 @@ LAND        33C   1.00     163.6   2912.1  109.81     0.4    29.7    123.3
 Python 3.9 or newer, and nothing else. The whole thing is standard library —
 no pip install, no numpy, no display server. The interface uses `curses`, which
 ships with Python on Linux and macOS.
+
+You do not need `rich`, `textual`, or any other TUI library. There are no
+dependencies at all.
 
 On Windows, curses is not in the standard library, so run it under WSL, or use
 `--headless` (which does not touch curses at all).
@@ -65,6 +96,7 @@ exactly. `--csv` also implies headless.
 | `--csv PATH` | none | Write a sampled time series. Implies headless. |
 | `--dt MYR` | `0.25` | Timestep. Smaller is slower and slightly more accurate. |
 | `--every MYR` | `10` | CSV sampling interval. Does not affect the simulation. |
+| `--ascii` | off | Plain ASCII instead of box-drawing and block characters. |
 
 A 4000 Myr run takes roughly 30 seconds headless. The interface runs at a
 wall-clock speed you control and is much slower per simulated million years,
@@ -85,8 +117,40 @@ because it redraws.
 | `r` | restart with the same seed |
 | `q` | quit |
 
-The terminal needs to be at least 74 columns by 22 rows; below that it says so
-rather than drawing garbage.
+The terminal needs to be at least 76 columns by 22 rows; below that it says so
+rather than drawing garbage. Below about 108 columns the layout collapses to a
+single column instead of squeezing the panels.
+
+On a 256-colour terminal the interface uses a muted palette (teal headers,
+green biomass, amber warnings, red extremes) with guild colours that stay
+consistent across views. On an 8-colour terminal it falls back to the basic
+eight without complaint; with no colour at all it still reads fine. `--ascii`
+forces plain characters, for terminals that mangle box drawing.
+
+### What the views show
+
+**Patches** (default) — the five zones with temperature, light and every
+substrate pool, plus a biomass meter for each. Vents stay hot and sulphidic,
+the shelf gets light but not much iron, land is dry and oxidising: the point
+is that they are different, which is what keeps the guilds apart. Below it,
+biomass, lineage count and guild count as sparklines over the whole run. On
+the right: whole-planet biomass against its peak, the guild breakdown as bars,
+and the spore and detritus reservoirs.
+
+**Phylogeny** — living lineages as a tree, indented by ancestry, coloured by
+guild, with the zone each one is dominant in and its generation count. A
+`†` marks lineages that survive only as spores. `↑`/`↓` moves the highlight.
+
+**Carbon cycle** — every reservoir with its share of the 120,000 Gt C total,
+a conservation check that should sit at zero, and atmospheric O₂, CH₄, ice and
+weathering, with temperature and oxygen as sparklines over time.
+
+The chronicle at the bottom is the event log: speciations, extinctions, impacts,
+and each extinction reports how long the lineage lasted.
+
+Press `a` in any view to drop an asteroid and watch it recover — a banner
+confirms the event, biomass falls off a cliff, and within ten to twenty million
+years the sparkline is back at its old level with a different cast of lineages.
 
 ## Reading the CSV
 

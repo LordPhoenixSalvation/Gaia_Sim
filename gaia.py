@@ -19,9 +19,10 @@ Four rules the model is built to obey:
                        taking the world.
   4. NO END STATE.      Time runs from 0 MYR forward for as long as you let it.
 
-Controls: [space] pause  [+/-] speed  [tab] view  0-4 filter zone
+Controls: [space] pause  [+/-] speed  [tab] cycle view  1/2/3 jump to view
           [up/dn] select lineage  [a] impact  [v] flood basalt  [f] flare
-          [r] rerun  [q] quit
+          [r] rerun  [q] quit.  Run with --ascii on a terminal that cannot
+          draw box characters or 256 colours.
 """
 import argparse
 import curses
@@ -808,16 +809,191 @@ def run_headless(seed, years, dt=0.25, csv_path=None, every=10.0):
 # ----------------------------------------------------------------------------
 # TUI
 # ----------------------------------------------------------------------------
-def spark(vals, width):
+# ---------------------------------------------------------------------------
+# rendering
+#
+# Everything below is presentation only: it reads the model and draws it. No
+# simulation state lives here. Two fallbacks keep it portable - 256 colours ->
+# 8 colours -> no colour, and box drawing -> ASCII.
+# ---------------------------------------------------------------------------
+GLYPHS_UNICODE = dict(
+    h="\u2500", v="\u2502", tl="\u250c", tr="\u2510", bl="\u2514", br="\u2518",
+    tree_mid="\u251c", tree_end="\u2514", tree_vert="\u2502", tree_h="\u2500",
+    bar_full="\u2588", bar_parts=" \u258f\u258e\u258d\u258c\u258b\u258a\u2589\u2588",
+    spark="\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588",
+    dot="\u00b7", dash="\u2013", dagger="\u2020",
+)
+GLYPHS_ASCII = dict(
+    h="-", v="|", tl="+", tr="+", bl="+", br="+",
+    tree_mid="|", tree_end="+", tree_vert="|", tree_h="-",
+    bar_full="#", bar_parts=" .:-=+*#@", spark=".:-=+*#@",
+    dot=".", dash="-", dagger="+",
+)
+
+GUILD_ORDER = ["chemolithotroph", "phototroph", "aerobe", "fermenter", "predator"]
+GUILD_SHORT = {"chemolithotroph": "chemo", "phototroph": "photo", "aerobe": "aerobe",
+               "fermenter": "ferment", "predator": "predator"}
+
+
+def _supports_unicode():
+    enc = (getattr(sys.stdout, "encoding", None) or "").lower()
+    if "utf" not in enc:
+        return False
+    try:
+        "\u2588".encode(sys.stdout.encoding)
+        return True
+    except (UnicodeEncodeError, LookupError, TypeError):
+        return False
+
+
+class Theme:
+    """Colour pairs and glyphs. `Theme()` is the plain, no-colour fallback."""
+
+    def __init__(self, pairs=None, glyphs=None, ascii=False):
+        self.pairs = pairs or {}
+        self.g = glyphs or GLYPHS_UNICODE
+        self.ascii = ascii
+
+    def __getitem__(self, key):
+        return self.pairs.get(key, 0)
+
+    def guild(self, name):
+        return self.pairs.get("g:" + name, 0)
+
+
+# 256-colour palette: xterm indexes chosen to sit well on dark and light terms.
+_PAL256 = {
+    "title": 45, "life": 114, "warn": 214, "alert": 203, "water": 75,
+    "dim": 244, "good": 114, "bad": 174, "gold": 222, "violet": 141,
+    "g:chemolithotroph": 75, "g:phototroph": 114, "g:aerobe": 45,
+    "g:fermenter": 222, "g:predator": 203,
+}
+_PAL8 = {
+    "title": 6, "life": 2, "warn": 3, "alert": 1, "water": 4,
+    "dim": 7, "good": 2, "bad": 1, "gold": 3, "violet": 5,
+    "g:chemolithotroph": 6, "g:phototroph": 2, "g:aerobe": 4,
+    "g:fermenter": 3, "g:predator": 1,
+}
+
+
+def make_theme(ascii_mode=False):
+    glyphs = GLYPHS_ASCII if (ascii_mode or not _supports_unicode()) else GLYPHS_UNICODE
+    plain = ascii_mode or not _supports_unicode()
+    if not curses.has_colors():
+        return Theme(glyphs=glyphs, ascii=plain)
+    pairs = {}
+    try:
+        curses.start_color()
+        try:
+            curses.use_default_colors()
+        except curses.error:
+            pass
+        pal = _PAL256 if getattr(curses, "COLORS", 8) >= 256 else _PAL8
+        for i, (key, colour) in enumerate(sorted(pal.items()), start=1):
+            try:
+                curses.init_pair(i, colour, -1)
+                pairs[key] = curses.color_pair(i)
+            except curses.error:
+                pass
+    except curses.error:
+        pairs = {}
+    return Theme(pairs, glyphs, plain)
+
+
+_ASCII_MAP = {"\u00b0": "", "\u2082": "2", "\u2083": "3", "\u2084": "4",
+              "\u2026": "...", "\u2020": "+", "\u00b7": ".", "\u2013": "-"}
+
+
+def _deascii(text):
+    for k, v in _ASCII_MAP.items():
+        text = text.replace(k, v)
+    return text
+
+
+def _clip(text, width):
+    text = str(text)
+    return text if len(text) <= width else text[:max(0, width - 1)] + "\u2026"[:width > 0]
+
+
+class Screen:
+    """Thin safe wrapper - curses raises if you draw in the bottom-right cell."""
+
+    def __init__(self, scr, theme):
+        self.scr, self.th = scr, theme
+        try:
+            self.h, self.w = scr.getmaxyx()
+        except curses.error:
+            self.h, self.w = 24, 80
+
+    def put(self, y, x, text, attr=0):
+        if y < 0 or y >= self.h or x < 0 or x >= self.w - 1:
+            return
+        text = str(text)
+        if self.th.ascii:
+            text = _deascii(text)
+        room = self.w - x - 1
+        if room <= 0:
+            return
+        try:
+            self.scr.addstr(y, x, text[:room], attr)
+        except curses.error:
+            pass
+
+    def put_right(self, y, text, attr=0):
+        self.put(y, max(0, self.w - 1 - len(str(text))), text, attr)
+
+    def fill(self, y, attr=0):
+        self.put(y, 0, " " * (self.w - 1), attr)
+
+    def rule(self, y, x0, x1, attr=None):
+        if x1 <= x0:
+            return
+        self.put(y, x0, self.th.g["h"] * (x1 - x0), self.th["dim"] if attr is None else attr)
+
+    def panel(self, y, x, ph, pw, title=""):
+        g = self.th.g
+        if ph < 2 or pw < 4:
+            return
+        dim = self.th["dim"]
+        self.put(y, x, g["tl"] + g["h"] * (pw - 2) + g["tr"], dim)
+        self.put(y + ph - 1, x, g["bl"] + g["h"] * (pw - 2) + g["br"], dim)
+        for i in range(1, ph - 1):
+            self.put(y + i, x, g["v"], dim)
+            self.put(y + i, x + pw - 1, g["v"], dim)
+        if title:
+            self.put(y, x + 2, " " + title + " ", self.th["title"] | curses.A_BOLD)
+
+
+def bar(frac, width, g):
+    """Sub-cell accurate horizontal bar."""
+    frac = 0.0 if frac != frac else max(0.0, min(1.0, frac))
+    width = max(0, width)
+    if width == 0:
+        return ""
+    filled = frac * width
+    whole = int(filled)
+    s = g["bar_full"] * whole
+    if whole < width:
+        parts = g["bar_parts"]
+        idx = int((filled - whole) * (len(parts) - 1))
+        if idx > 0:
+            s += parts[idx]
+    return s + " " * max(0, width - len(s))
+
+
+def spark(vals, width, glyphs=None):
     if not vals:
         return ""
     vals = vals[-width:]
-    chars = " .:-=+*#%@"
+    if isinstance(glyphs, dict):
+        glyphs = glyphs.get("spark")
+    chars = glyphs or GLYPHS_UNICODE["spark"]
     lo, hi = min(vals), max(vals)
     if hi - lo < 1e-9:
         # a flat series is still information - don't render it as blank
-        return chars[4 if hi > 0 else 0] * len(vals)
-    return "".join(chars[min(9, int((v - lo) / (hi - lo) * 9))] for v in vals)
+        return chars[len(chars) // 2 if hi > 0 else 0] * len(vals)
+    return "".join(chars[min(len(chars) - 1, int((v - lo) / (hi - lo) * (len(chars) - 1)))]
+                   for v in vals)
 
 
 def fmt_mass(v):
@@ -826,114 +1002,356 @@ def fmt_mass(v):
     return f"{v:6.1f}"
 
 
-def draw(scr, w, view, sel, speed, paused, COL):
-    h, width = scr.getmaxyx()
-    def put(y, x, text, attr=0):
-        if y < 0 or y >= h or x >= width - 1:
+def _trend(vals):
+    if len(vals) < 8:
+        return 0
+    a = sum(vals[-8:]) / 8.0
+    b = sum(vals[:8]) / 8.0
+    return (a > b * 1.04) - (a < b * 0.96)
+
+
+def _header(S, w):
+    th = S.th
+    bar_attr = curses.A_REVERSE | curses.A_BOLD
+    S.fill(0, bar_attr)
+    S.put(0, 2, "GAIA", th["title"] | bar_attr)
+    S.put(0, 7, "v5", 0 | bar_attr)
+    state = "OXIC" if w.atm_o2 > 2000 else "ANOXIC"
+    sc = th["life"] if state == "OXIC" else th["alert"]
+    right = f"{w.myr:,.0f} MYR   {w.temp:+5.1f}\u00b0C   O2 {w.atm_o2/1000:5.2f}T   CO2 {w.atm_co2:,.0f}"
+    S.put_right(0, right + "  ", bar_attr)
+    x = max(0, S.w - 6 - len(right) - 6)
+    if x > 20:
+        S.put(0, 11, _clip("open-ended biosphere", x - 12), curses.A_DIM | curses.A_REVERSE)
+    S.put(0, x, f" {state} ", sc | curses.A_REVERSE | curses.A_BOLD)
+
+
+def _summary(S, w, s):
+    th = S.th
+    y = 2
+    S.put(y, 2, "LIFE", th["dim"])
+    S.put(y, 7, f"{fmt_mass(s['biomass']).strip()} Gt C", th["life"] | curses.A_BOLD)
+    x = 7 + len(f"{fmt_mass(s['biomass']).strip()} Gt C") + 3
+    items = [("spores", f"{s['spores']:.0f}", th["gold"]),
+             ("detritus", f"{s['detritus']:.0f}", th["dim"]),
+             ("lineages", f"{s['lineages']}", th["title"]),
+             ("guilds", f"{s['guilds']}/5", th["title"])]
+    for label, val, attr in items:
+        if x + len(label) + len(val) + 4 > S.w - 20:
+            break
+        S.put(y, x, label, th["dim"])
+        S.put(y, x + len(label) + 1, val, attr | curses.A_BOLD)
+        x += len(label) + len(val) + 4
+    err = w.carbon_error()
+    ec = th["good"] if abs(err) < 1e-9 else (th["warn"] if abs(err) < 1e-6 else th["alert"])
+    S.put_right(y, f"C err {err:+.1e}  ", ec)
+
+
+def _patch_table(S, y, x0, w):
+    th, g = S.th, S.th.g
+    heads = [(9, "PATCH"), (6, "TEMP"), (6, "LIGHT"), (9, "BIOMASS"), (6, ""),
+             (8, "DIC"), (7, "H\u2082"), (6, "Fe"), (7, "DET")]
+    cx = x0
+    for width, name in heads:
+        if name:
+            S.put(y, cx, f"{name:>{width}s}" if name != "PATCH" else f"{name:<{width}s}",
+                  th["dim"] | curses.A_BOLD)
+        cx += width
+    S.rule(y + 1, x0, x0 + cx - x0, th["dim"])
+
+    living = w.living()
+    masses = {p.name: 0.0 for p in w.patches.values()}
+    for c in living:
+        for pn, m in c.bio.items():
+            if pn in masses:
+                masses[pn] += m
+    peak = max(masses.values()) if masses else 0.0
+    rows = list(w.patches.values())
+    for i, p in enumerate(rows):
+        yy = y + 2 + i
+        mass = masses.get(p.name, 0.0)
+        cx = x0
+        S.put(yy, cx, f"{p.name:<9s}"); cx += 9
+        hot = th["alert"] if p.temp > 70 else (th["warn"] if p.temp > 45 else th["water"])
+        S.put(yy, cx, f"{p.temp:5.0f}\u00b0C", hot); cx += 6
+        S.put(yy, cx, f"{p.light:6.2f}", th["warn"] if p.light > 0.2 else th["dim"]); cx += 6
+        S.put(yy, cx, f"{mass:9.1f}", th["life"]); cx += 9
+        S.put(yy, cx, bar(mass / peak if peak else 0.0, 5, g), th["life"]); cx += 6
+        S.put(yy, cx, f"{p.dic:8.0f}", 0); cx += 8
+        S.put(yy, cx, f"{p.h2:7.1f}", th["violet"] if p.h2 > 1 else th["dim"]); cx += 7
+        S.put(yy, cx, f"{p.fe:6.1f}", th["bad"] if p.fe > 20 else th["dim"]); cx += 6
+        S.put(yy, cx, f"{p.det:7.0f}", th["gold"])
+    return len(rows)
+
+
+def _guild_panel_body(S, y, x, pw, s, rows_left):
+    th, g = S.th, S.th.g
+    gm = s["guilds_map"]
+    peak = max(gm.values()) if gm else 0.0
+    shown = [k for k in GUILD_ORDER if k in gm]
+    if not shown:
+        S.put(y, x, "no living metabolisms", th["alert"])
+        return
+    bw = max(3, pw - 24)
+    for i, k in enumerate(shown[:rows_left]):
+        yy = y + i
+        S.put(yy, x, f"{k:<16s}", th.guild(k))
+        S.put(yy, x + 16, bar(gm[k] / peak if peak else 0.0, bw, g), th.guild(k) | curses.A_DIM)
+        S.put(yy, x + 16 + bw + 1, f"{gm[k]:6.0f}", th.guild(k))
+
+
+def _view_patches(S, y0, ph, w, s):
+    th, g = S.th, S.th.g
+    wide = S.w >= 108
+    left_w = 70 if wide else S.w - 2
+
+    n = len(w.patches)
+    table_h = min(ph, n + 4)
+    S.panel(y0, 1, table_h, left_w, "PATCHES")
+    _patch_table(S, y0 + 1, 3, w)
+
+    # lower-left: the history strip, only if the table left room for it
+    ly = y0 + table_h + 1
+    lh = y0 + ph - ly
+    if lh >= 6:
+        S.panel(ly, 1, lh, left_w, "LIFE THROUGH TIME")
+        hist = [r["biomass"] for r in w.history]
+        S.put(ly + 1, 3, "biomass  ", th["dim"])
+        S.put(ly + 2, 3, spark(hist, left_w - 6, g),
+              th["life"] if _trend(hist) >= 0 else th["alert"])
+        if lh >= 8:
+            S.put(ly + 4, 3, "lineages ", th["dim"])
+            S.put(ly + 5, 3, spark([r["lineages"] for r in w.history], left_w - 6, g), th["title"])
+        if lh >= 10:
+            S.put(ly + 7, 3, "guilds   ", th["dim"])
+            S.put(ly + 8, 3, spark([r["guilds"] for r in w.history], left_w - 6, g), th["water"])
+
+    if not wide:
+        return
+
+    rx = left_w + 2
+    rw = S.w - 2 - rx
+    hist = [r["biomass"] for r in w.history]
+    top_h = 8
+    S.panel(y0, rx, top_h, rw, "WHOLE PLANET")
+    S.put(y0 + 2, rx + 2, spark(hist, rw - 5, g),
+          th["life"] if _trend(hist) >= 0 else th["alert"])
+    if hist:
+        peak, low, now = max(hist), min(hist), s["biomass"]
+        S.put(y0 + 3, rx + 2, f"peak {peak:,.0f}", th["dim"])
+        S.put(y0 + 3, rx + 14, f"min {low:,.0f}", th["dim"])
+        S.put(y0 + 5, rx + 2, "now  ", th["dim"])
+        S.put(y0 + 5, rx + 7, f"{now:,.1f} Gt C", th["life"] | curses.A_BOLD)
+        S.put(y0 + 6, rx + 2, bar(now / peak if peak else 0.0, rw - 14, g), th["life"])
+        pct = f"{100.0*now/peak if peak else 0:3.0f}% of peak"
+        S.put(y0 + 6, max(rx + 2, rx + rw - 3 - len(pct)), pct, th["dim"])
+
+    gm = s["guilds_map"]
+    shown = [k for k in GUILD_ORDER if k in gm]
+    gy = y0 + top_h + 1
+    gh = min(y0 + ph - gy, len(shown) + 4)
+    if gh >= 4:
+        S.panel(gy, rx, gh, rw, "GUILDS")
+        _guild_panel_body(S, gy + 2, rx + 2, rw - 4, s, max(1, gh - 3))
+
+    sy = gy + gh + 1
+    sh = y0 + ph - sy
+    if sh >= 7:
+        S.panel(sy, rx, sh, rw, "SPORES / DETRITUS")
+        S.put(sy + 2, rx + 2, "spores  ", th["dim"])
+        S.put(sy + 2, rx + 12, f"{s['spores']:,.0f}", th["gold"] | curses.A_BOLD)
+        S.put(sy + 3, rx + 2, spark([r["spores"] for r in w.history], rw - 5, g), th["gold"])
+        S.put(sy + 5, rx + 2, "detritus", th["dim"])
+        S.put(sy + 5, rx + 12, f"{s['detritus']:,.0f}", th["dim"] | curses.A_BOLD)
+        S.put(sy + 6, rx + 2, spark([r["detritus"] for r in w.history], rw - 5, g), th["dim"])
+
+
+def _view_phylogeny(S, y0, ph, w, s, sel):
+    th, g = S.th, S.th.g
+    S.panel(y0, 1, ph, S.w - 2, "PHYLOGENY")
+    living = sorted(w.living(), key=lambda c: -c.total)
+    by_parent = {}
+    for c in living:
+        by_parent.setdefault(c.parent, []).append(c)
+    rows = []
+    budget = max(1, ph - 6)
+
+    def walk(node, prefix, last, depth):
+        if len(rows) >= budget:
             return
-        text = str(text)
-        room = width - x - 1
-        if room <= 0:
-            return
-        try:
-            scr.addstr(y, x, text[:room], attr)
-        except curses.error:
-            pass
+        conn = "" if depth == 0 else (g["tree_end"] if last else g["tree_mid"]) + g["tree_h"]
+        rows.append((node, prefix + conn))
+        kids = by_parent.get(node.id, [])
+        nxt = prefix if depth == 0 else prefix + ("   " if last else g["tree_vert"] + "  ")
+        for i, k in enumerate(kids):
+            walk(k, nxt, i == len(kids) - 1, depth + 1)
+
+    roots = by_parent.get(None, [])
+    for i, r in enumerate(roots):
+        walk(r, "", i == len(roots) - 1, 0)
+    seen = {id(r[0]) for r in rows}
+    for c in living:
+        if id(c) not in seen and len(rows) < budget:
+            rows.append((c, ""))
+
+    name_w = max(14, min(S.w - 48, 42))
+    x_id, x_name = 3, 8
+    x_guild = x_name + name_w + 1
+    x_mass = x_guild + 14
+    x_patch = x_mass + 9
+    x_gen = x_patch + 9
+    S.put(y0 + 2, x_id, f"{'ID':>4s} ", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_name, f"{'LINEAGE':<{name_w}s} ", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_guild, f"{'GUILD':<13s} ", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_mass, f"{'MASS':>8s}", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_patch, f"{'ZONE':<8s}", th["dim"] | curses.A_BOLD)
+    S.put(y0 + 2, x_gen, "GEN", th["dim"] | curses.A_BOLD)
+    S.rule(y0 + 3, 3, S.w - 3, th["dim"])
+
+    for i, (c, tree) in enumerate(rows[:budget]):
+        yy = y0 + 4 + i
+        if yy >= y0 + ph - 1:
+            break
+        dorm = c.total < 0.5
+        tag = g["dagger"] + " " if dorm else ""
+        name = _clip(tree + tag + c.name, name_w)
+        bg = curses.A_REVERSE if i == sel else 0
+        if i == sel:
+            S.put(yy, 2, " " * (S.w - 4), curses.A_REVERSE)
+        S.put(yy, x_id, f"{c.id:>4d} ", (th["dim"] | bg))
+        S.put(yy, x_name, f"{name:<{name_w}s} ", (th["dim"] if dorm else th.guild(c.guild)) | bg)
+        S.put(yy, x_guild, f"{GUILD_SHORT.get(c.guild, c.guild):<13s} ", th.guild(c.guild) | bg)
+        S.put(yy, x_mass, f"{c.total:8.2f}", (th["dim"] if dorm else th["life"]) | bg)
+        S.put(yy, x_patch, f"{str(c.top_patch() or '-'):<8s}", th["dim"] | bg)
+        S.put(yy, x_gen, f"{c.generation}", th["dim"] | bg)
+    if len(living) > budget:
+        S.put(y0 + ph - 2, 4, f"\u2026 {len(living) - budget} more lineages", th["dim"])
+
+
+def _view_carbon(S, y0, ph, w, s):
+    th, g = S.th, S.th.g
+    wide = S.w >= 104
+    left_w = 64 if wide else S.w - 2
+    S.panel(y0, 1, ph, left_w, "CARBON RESERVOIRS")
+    tots = w.total_carbon()
+    rows = [
+        ("atmosphere CO\u2082", w.atm_co2, th["dim"]),
+        ("ocean DIC", sum(p.dic for p in w.patches.values()), th["water"]),
+        ("living biomass", s["biomass"], th["life"]),
+        ("dormant spores", s["spores"], th["gold"]),
+        ("detritus", s["detritus"], th["gold"]),
+        ("buried rock", w.rock_c, th["dim"]),
+    ]
+    bw = left_w - 44
+    for i, (name, val, attr) in enumerate(rows):
+        yy = y0 + 2 + i
+        pct = 100.0 * val / tots if tots else 0.0
+        S.put(yy, 3, f"{name:<18s}", attr)
+        S.put(yy, 21, f"{val:10,.1f}", 0)
+        S.put(yy, 32, f"{pct:5.1f}%", th["dim"])
+        if bw > 4:
+            S.put(yy, 39, bar(pct / 100.0, bw, g), attr)
+    bottom = y0 + 2 + len(rows) + 1
+    if bottom < y0 + ph - 1:
+        err = w.carbon_error()
+        ec = th["good"] if abs(err) < 1e-9 else (th["warn"] if abs(err) < 1e-6 else th["alert"])
+        S.put(bottom, 3, f"total {tots:,.1f} Gt C", th["dim"])
+        S.put(bottom, 26, f"conservation {err:+.2e}", ec | curses.A_BOLD)
+
+    if not wide:
+        return
+    rx = left_w + 2
+    rw = S.w - 2 - rx
+    S.panel(y0, rx, ph, rw, "ATMOSPHERE & CLIMATE")
+    items = [("O\u2082", f"{w.atm_o2:,.0f}", th["life"]),
+             ("CH\u2084", f"{w.atm_ch4:,.1f}", th["warn"]),
+             ("CO\u2082", f"{w.atm_co2:,.0f}", th["water"]),
+             ("ice cover", f"{w.ice:.2f}", th["water"]),
+             ("weathering", f"{w.weathering:.2f}", th["dim"])]
+    for i, (name, val, attr) in enumerate(items):
+        S.put(y0 + 2 + i, rx + 2, f"{name:<11s}", th["dim"])
+        S.put(y0 + 2 + i, rx + 13, f"{val:>10s}", attr | curses.A_BOLD)
+    yy = y0 + 2 + len(items) + 1
+    if yy + 3 < y0 + ph:
+        S.put(yy, rx + 2, "temperature", th["dim"])
+        th_hist = [r["temp"] for r in w.history]
+        S.put(yy + 1, rx + 2, spark(th_hist, rw - 5, g),
+              th["alert"] if _trend(th_hist) > 0 else th["water"])
+        if yy + 3 < y0 + ph:
+            S.put(yy + 3, rx + 2, "atmospheric O\u2082", th["dim"])
+            S.put(yy + 4, rx + 2, spark([r["o2"] for r in w.history], rw - 5, g), th["life"])
+
+
+def _chronicle(S, y, h, w):
+    th = S.th
+    S.panel(y, 1, h, S.w - 2, "CHRONICLE")
+    lines = max(1, h - 2)
+    for i, (my, msg) in enumerate(w.chronicle[-lines:]):
+        yy = y + 1 + i
+        low = msg.lower()
+        if "extinct" in low:
+            attr = th["alert"]
+        elif "impact" in low or "basalt" in low or "flare" in low:
+            attr = th["warn"] | curses.A_BOLD
+        elif "buds" in low:
+            attr = th["dim"]
+        else:
+            attr = 0
+        fade = curses.A_DIM if i < lines - 3 else 0
+        S.put(yy, 3, f"{my:>7,.0f}", th["dim"] | fade)
+        S.put(yy, 12, _clip(msg, S.w - 15), attr | fade)
+
+
+def _footer(S, view, speed, paused, ascii_mode):
+    th, g = S.th, S.th.g
+    y = S.h - 1
+    S.fill(y, curses.A_REVERSE)
+    keys = [("space", "resume" if paused else "pause"), ("+/-", f"{speed:.1f} Myr/s"),
+            ("tab", "view"), ("a", "impact"), ("v", "basalt"), ("f", "flare"),
+            ("r", "rerun"), ("q", "quit")]
+    x = 1
+    for key, label in keys:
+        chunk = f" {key} "
+        if x + len(chunk) + len(label) + 1 > S.w - 1:
+            break
+        S.put(y, x, chunk, curses.A_REVERSE | curses.A_BOLD)
+        S.put(y, x + len(chunk), label + " ", curses.A_DIM | curses.A_REVERSE)
+        x += len(chunk) + len(label) + 1
+
+
+def draw(scr, w, view, sel, speed, paused, theme, flash=None):
+    th = theme if isinstance(theme, Theme) else Theme(glyphs=GLYPHS_UNICODE)
+    S = Screen(scr, th)
     try:
         scr.erase()
     except curses.error:
         pass
-    if h < 22 or width < 74:
-        put(0, 0, "terminal too small")
+    if S.h < 22 or S.w < 76:
+        S.put(0, 0, f"terminal too small ({S.w}x{S.h}) - need 76x22")
         scr.refresh()
         return
 
     s = stats(w)
-    ox = "OXIC" if w.atm_o2 > 2000 else "ANOXIC"
-    title = f"GAIA v5  |  {w.myr:,.0f} MYR  |  {w.temp:+5.1f}C  |  {ox}  |  O2 {w.atm_o2/1000:5.2f}T  CO2 {w.atm_co2:,.0f}"
-    put(0, 0, title.ljust(width - 1), COL[1] | curses.A_BOLD)
+    _header(S, w)
+    if flash:
+        S.put(1, 2, f" {flash} ", th["warn"] | curses.A_REVERSE | curses.A_BOLD)
+    else:
+        S.rule(1, 1, S.w - 2)
+    _summary(S, w, s)
+    S.rule(3, 1, S.w - 2)
 
-    # summary line
-    put(2, 1, f"LIFE {fmt_mass(s['biomass'])} Gt C   spores {s['spores']:6.1f}   detritus {s['detritus']:7.1f}"
-              f"   lineages {s['lineages']:3d}   guilds {s['guilds']:2d}   C err {w.carbon_error():+.2e}")
-
-    top = 4
-    if view == 0:
-        # patches
-        put(top, 1, f"{'PATCH':8s}{'TEMP':>7s}{'LIGHT':>7s}{'BIOMASS':>10s}{'DIC':>9s}{'O2':>8s}"
-                    f"{'H2':>8s}{'Fe':>8s}{'DET':>9s}", COL[6] | curses.A_BOLD)
-        for i, p in enumerate(w.patches.values()):
-            mass = sum(c.bio.get(p.name, 0.0) for c in w.living())
-            put(top + 1 + i, 1, f"{p.name:8s}{p.temp:6.0f}C{p.light:7.2f}{mass:10.1f}{p.dic:9.1f}"
-                                f"{p.o2:8.2f}{p.h2:8.1f}{p.fe:8.1f}{p.det:9.1f}")
-        y = top + 7
-        put(y, 1, "BIOMASS  (whole planet)", COL[6] | curses.A_BOLD)
-        put(y + 1, 1, spark([r["biomass"] for r in w.history], width - 4), COL[3])
-        put(y + 2, 1, f"peak {max([r['biomass'] for r in w.history], default=0):.1f}   "
-                      f"min {min([r['biomass'] for r in w.history], default=0):.1f}   "
-                      f"now {s['biomass']:.1f} Gt C")
-        put(y + 4, 1, "GUILDS ALIVE", COL[6] | curses.A_BOLD)
-        put(y + 5, 1, spark([r["guilds"] for r in w.history], width - 4), COL[2])
-        put(y + 6, 1, f"{s['guilds']} guilds, {s['lineages']} lineages, "
-                      f"{len(w.fossils) + len([c for c in w.clades if not c.alive])} extinct lineages on record")
-
-    elif view == 1:
-        put(top, 1, "PHYLOGENY  (living, indent = ancestry, dagger = surviving only as spores)",
-            COL[6] | curses.A_BOLD)
-        living = sorted(w.living(), key=lambda c: -c.total)
-        by_parent = {}
-        for c in living:
-            by_parent.setdefault(c.parent, []).append(c)
-        rows = []
-        def walk(pid, depth, prefix):
-            for c in by_parent.get(pid, []):
-                if len(rows) >= h - top - 6:
-                    return
-                rows.append((c, depth, prefix))
-                walk(c.id, depth + 1, prefix + ("  " if c is by_parent[pid][-1] else "| "))
-        walk(None, 0, "")
-        seen = {id(r[0]) for r in rows}
-        for c in living:
-            if id(c) not in seen:
-                rows.append((c, 0, ""))
-        put(top + 1, 1, f"{'ID':>4s} {'LINEAGE':34s}{'GUILD':22s}{'MASS':>8s}  GEN",
-            COL[6] | curses.A_BOLD)
-        for i, (c, depth, prefix) in enumerate(rows):
-            tag = "\u2020 " if c.total < 0.5 else ""
-            name = (prefix + tag + c.name)[:34]
-            attr = COL[2] if i == sel else 0
-            put(top + 2 + i, 1, f"{c.id:>4d} {name:34s}{c.guild[:22]:22s}{c.total:8.2f}  g{c.generation}", attr)
-
-    elif view == 2:
-        put(top, 1, "CARBON CYCLE  (Gt C)", COL[6] | curses.A_BOLD)
-        tots = w.total_carbon()
-        rows = [
-            ("atmosphere CO2", w.atm_co2),
-            ("ocean DIC", sum(p.dic for p in w.patches.values())),
-            ("living biomass", s["biomass"]),
-            ("dormant spores", s["spores"]),
-            ("detritus", s["detritus"]),
-            ("buried rock", w.rock_c),
-        ]
-        for i, (n, v) in enumerate(rows):
-            pct = 100.0 * v / tots
-            put(top + 1 + i, 1, f"{n:18s}{v:10.1f}  {pct:5.1f}%  {'#' * int(pct / 2)}")
-        put(top + 8, 1, f"total {tots:,.1f}   error {w.carbon_error():+.3e}", COL[2])
-        put(top + 10, 1, "O2 / CH4", COL[6] | curses.A_BOLD)
-        put(top + 11, 1, f"atmospheric O2 {w.atm_o2:9.1f}    CH4 {w.atm_ch4:8.1f}   ice {w.ice:.2f}   "
-                         f"weathering {w.weathering:.2f}")
-
-    # chronicle - sized to whatever room is left, so it never eats the tables
-    content_end = (17 if h >= 30 else 13) if view == 0 else (14 if view == 2 else 20)
-    y = max(content_end, h - 16)
-    lines = max(2, h - y - 2)
-    put(y, 1, "CHRONICLE", COL[6] | curses.A_BOLD)
-    for i, (my, msg) in enumerate(w.chronicle[-lines:]):
-        put(y + 1 + i, 1, f"{my:>7,.0f}  {msg}", curses.A_DIM if i < lines - 3 else 0)
-
-    help_txt = (f"[space] {'resume' if paused else 'pause'}  [+/-] speed {speed:.1f} Myr/s  "
-                f"[tab] view [a] impact [v] basalt [f] flare [q] quit")
-    put(h - 1, 1, help_txt, curses.A_DIM)
+    ch_h = 7 if S.h >= 40 else 5
+    yc = S.h - 1 - ch_h
+    ph = yc - 4
+    if ph >= 8:
+        if view == 0:
+            _view_patches(S, 4, ph, w, s)
+        elif view == 1:
+            _view_phylogeny(S, 4, ph, w, s, sel)
+        else:
+            _view_carbon(S, 4, ph, w, s)
+        _chronicle(S, yc, ch_h, w)
+    _footer(S, view, speed, paused, False)
     scr.refresh()
 
 
@@ -943,20 +1361,7 @@ def run_tui(scr, args):
     except curses.error:
         pass
     scr.nodelay(True)
-    COL = {}
-    if curses.has_colors():
-        try:
-            curses.start_color()
-            curses.use_default_colors()
-            for i, col in enumerate([curses.COLOR_CYAN, curses.COLOR_GREEN, curses.COLOR_YELLOW,
-                                     curses.COLOR_MAGENTA, curses.COLOR_BLUE, curses.COLOR_WHITE,
-                                     curses.COLOR_CYAN], start=1):
-                curses.init_pair(i, col, -1)
-            COL = {i: curses.color_pair(i) for i in range(1, 8)}
-        except curses.error:
-            COL = {i: 0 for i in range(1, 8)}
-    else:
-        COL = {i: 0 for i in range(1, 8)}
+    theme = make_theme(getattr(args, "ascii", False))
 
     w = World(args.seed)
     w._c0 = w.total_carbon()
@@ -964,6 +1369,8 @@ def run_tui(scr, args):
     paused = False
     view = 0
     sel = 0
+    flash = None
+    flash_until = 0.0
     last = time.time()
     last_draw = 0.0
     acc = 0.0
@@ -972,6 +1379,8 @@ def run_tui(scr, args):
         now = time.time()
         dt_real = min(0.25, now - last)
         last = now
+        if flash and now > flash_until:
+            flash = None
         ch = scr.getch()
         if ch == ord('q'):
             return
@@ -991,29 +1400,31 @@ def run_tui(scr, args):
             sel += 1
         elif ch == ord('a'):
             w.impact(0.7)
+            flash, flash_until = "IMPACT - biosphere thinning", now + 2.5
         elif ch == ord('v'):
             w.flood_basalt()
+            flash, flash_until = "FLOOD BASALT - ocean acidifying", now + 2.5
         elif ch == ord('f'):
             w.flare()
+            flash, flash_until = "SOLAR FLARE - ozone stripped", now + 2.5
         elif ch == ord('r'):
             w = World(args.seed)
             w._c0 = w.total_carbon()
-
+            flash, flash_until = "RESEEDED", now + 2.0
         if not paused:
             acc += dt_real * speed
             steps = 0
-            while acc >= 0.25 and steps < 220:
-                w.step(0.25)
-                acc -= 0.25
+            while acc >= 1.0 and steps < 400:
+                w.step(1.0)
+                acc -= 1.0
                 steps += 1
-            if steps == 220:
+            if acc > 20:
                 acc = 0.0
 
         if now - last_draw > 0.08:
-            draw(scr, w, view, sel, speed, paused, COL)
+            draw(scr, w, view, sel, speed, paused, theme, flash)
             last_draw = now
         time.sleep(0.01)
-
 
 def main():
     ap = argparse.ArgumentParser(description="GAIA v5 - open-ended biosphere")
@@ -1023,6 +1434,7 @@ def main():
     ap.add_argument("--csv", default=None)
     ap.add_argument("--dt", type=float, default=0.25)
     ap.add_argument("--every", type=float, default=10.0, help="CSV sample interval, Myr")
+    ap.add_argument("--ascii", action="store_true", help="ASCII glyphs (no box drawing / blocks)")
     args = ap.parse_args()
 
     if args.headless or args.csv:

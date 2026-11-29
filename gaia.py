@@ -983,8 +983,8 @@ def run_tui(scr, args):
             speed = max(0.2, speed / 1.5)
         elif ch == 9:
             view = (view + 1) % 3
-        elif ch in (ord('0'), ord('1'), ord('2'), ord('3'), ord('4')):
-            view = 0
+        elif ch in (ord('1'), ord('2'), ord('3')):
+            view = ch - ord('1')
         elif ch == curses.KEY_UP:
             sel = max(0, sel - 1)
         elif ch == curses.KEY_DOWN:

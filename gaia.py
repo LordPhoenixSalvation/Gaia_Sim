@@ -560,6 +560,9 @@ class World:
             # spore bank (high C7) is what buys a lineage through it.
             ext_rate = 2.5e-3 * (1.0 + len(living) / 120.0) * (1.0 - 0.65 * g[C7])
             if c.total > 1e-9 and rng.random() < ext_rate * dt:
+                # the dead still return their carbon to the sediment
+                tp = c.top_patch() or "DEEP"
+                self.patches[tp].det += c.total + c.spores
                 c.bio.clear()
                 c.spores = 0.0
                 c.died = self.myr
@@ -605,7 +608,7 @@ class World:
                 continue
             share = clamp(0.15 + 0.2 * rng.random(), 0.05, 0.35)
             moved = c.bio[src] * share
-            c.bio[src] -= moved
+            home = src
             names = list(self.patches)
             if rng.random() < 0.25 and len(names) > 1:
                 i = names.index(src)
@@ -630,6 +633,9 @@ class World:
             dg = Genome(gg)
             if dg.distance(c.genome) < 0.015:
                 continue
+            # the daughter's share only leaves the parent once the bud is real,
+            # otherwise a rejected bud would quietly destroy that carbon
+            c.bio[home] = max(0.0, c.bio[home] - moved)
             d = Clade(id=self.next_id, name=make_name(rng),
                       genome=dg, parent=c.id, born=self.myr,
                       bio={src: moved}, generation=c.generation + 1, guild=c.guild)
@@ -723,7 +729,10 @@ class World:
             p.o2 *= 0.6
             for c in self.clades:
                 if c.bio.get(p.name, 0.0) > 0:
-                    c.bio[p.name] *= 1.0 - 0.15 * self.rng.random()
+                    m = c.bio[p.name]
+                    lost = m * 0.15 * self.rng.random()
+                    c.bio[p.name] = m - lost
+                    p.det += lost
 
     def flare(self):
         self.events.append((self.myr, "flare"))

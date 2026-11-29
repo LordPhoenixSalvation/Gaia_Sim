@@ -19,7 +19,8 @@ Keys: `space` pause · `+/-` speed · `tab` view (patches / phylogeny / carbon c
 1. **Life continues.** An impact thins the biosphere; it does not reset it. Dormant
    spores carry lineages across bad centuries.
 2. **Carbon is conserved.** Every atom removed from a pool is credited to another,
-   checked every step (`C err` on screen, `carbon_err` in the CSV).
+   checked every step (`C err` on screen, `carbon_err` in the CSV). Measured drift
+   after 3000 Myr is below 1e-13 relative.
 3. **Diversity is structural.** Five guilds fed by separate substrate pools, so
    lineages coexist instead of one winner taking the world.
 4. **No end state.** Time runs forward for as long as you let it.
@@ -48,7 +49,7 @@ Four seeds, 3000 Myr, no intervention: biomass 730-830 Gt C, 90-120 lineages,
 4-5 of 5 guilds, oxygenated atmosphere.
 
 Catastrophe test (seed 0-2, Chicxulub-scale impact at 1200 Myr): biomass falls to
-30-43% of pre-impact level, recovers to 70% in about 10 Myr, and the biosphere is
+40-47% of pre-impact level, recovers to 70% in about 10 Myr, and the biosphere is
 still diverse 1800 Myr later. Genealogy and guild structure shift permanently;
 life does not.
 

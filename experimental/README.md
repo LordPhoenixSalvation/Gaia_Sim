@@ -139,6 +139,43 @@ complexity, low-motility phototrophs in SHELF and shallow water should shade out
 simpler cells below them. There is no canopy term in the light model at all yet,
 so this is a real addition to the patch physics, not a tuning pass.
 
+**Phase D — a terrestrial biosphere.** The largest of these, and the one worth
+doing slowly.
+
+The problem is not that life fails on land — it is that land is not a different
+place. `LAND` is a `Patch` like any other: same fields, same physics, only
+`dic` at 5% of the ocean's share and a lower detrital cap. Measured at 4,000 Myr,
+seed 1: 118 Gt C on land against 183 on the shelf and 219 in the ocean, so
+biomass does sit there, but it is the same two guilds as the shelf —
+9 phototrophs and 6 chemolithotrophs, mean motility 0.091 against the ocean's
+0.111. Nothing is selected *for* being on land, so nothing becomes a land
+organism. What the plan calls land is shallow water with less of everything.
+
+Four pieces, in dependency order:
+
+*Freshwater and runoff.* Rivers and lakes as connectors, with rainfall a
+function of temperature and ice cover, and runoff carrying dissolved carbon
+and detritus downhill into `OCEAN`/`SHELF`. This is what couples land back into
+the carbon cycle instead of making it a one-way sump.
+
+*Soil.* A water-holding reservoir per land patch, separate from the water column,
+plus a mineral nutrient pool and a detrital layer that accumulates and decays.
+Soil is what makes land habitable between rainfalls — without it every wet period
+has to restart colonisation from spores.
+
+*Desiccation as a selection pressure.* Once soil exists and dries out, aridity
+becomes a real mortality term, and the existing genes start to mean something on
+land: rigidity as desiccation tolerance, sessility as anchorage, plasticity as the
+crisis form. This is where the two-state plasticity above would earn its keep.
+
+*Plant-grade morphology.* Height and canopy, roots reaching the soil water,
+and a growth form that invests biomass in structure rather than turnover. Note
+that phototroph shading is a prerequisite — canopy competition is the same light
+physics, and doing it twice would be silly.
+
+Constraint that must not slip: soil carbon and soil water are pools inside the
+120,000 Gt C budget with the same zero-error invariant as everything else.
+
 ### Later
 
 **Two-state plasticity.** The current gene is a continuous blend toward the local

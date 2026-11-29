@@ -2,6 +2,71 @@
 
 All notable changes to Gaia Sim. Times are the model's own; dates are real.
 
+## [5.2] — 2026-11-29
+
+The mechanics release. v5.1 made catastrophes *look* survivable. This makes
+them cost something, so "life continues" is a result the sim has to earn
+rather than a property of the code.
+
+### Added
+
+- **Fidelity** (`Clade.fidelity`, 0..1). Genetic integrity of a lineage's
+  standing population and spore bank. Starts at 1.0 and is repaired whenever
+  the lineage is alive and growing, at a time constant `REPAIR_TAU` (90 Myr).
+- **Bottlenecks.** A catastrophe severe enough to kill more than
+  `BOTTLENECK_SOFT` (50%) of a lineage strips fidelity in proportion to how
+  much more it lost, reaching zero damage at 50% killed and complete
+  stripping at 90%. A lineage reduced to a remnant cannot hold on to its
+  specialisations, which is the whole mechanism.
+- **Genetic erosion** (`Genome.eroded`). Lost fidelity pulls genes back toward
+  the ancestral form at `EROSION_RATE`, and a spore bank with nothing alive
+  repairing it fades toward the ancestor on its own. Damage degrades the
+  *standing* genome continuously, not only at germination, so a long bottleneck
+  is expensive.
+- **Costly germination.** A lineage that comes back from a damaged bank
+  germinates as a simpler cell — the genome is eroded toward `World.genesis`
+  and the guild is re-derived from what is left. Life continues, but as less
+  than it was, and the chronicle says so.
+- **Severity-scaled refugia.** The deep-ocean refuge is no longer absolute: a
+  large enough bolide sterilises it too. A 75% impact is survivable; repeated
+  100% impacts are not free.
+- **Complexity as capability count.** `World.complexity(c)` counts the
+  metabolic capabilities a lineage actually expresses (chemotrophy,
+  photography, oxygenic photosynthesis, O2 respiration, fermentation,
+  predation, armour, spores, motility), not gene values. Drift cannot inflate
+  it; only adaptations that were found and are still maintained count.
+- **`peak_complexity`.** The highest biomass-weighted complexity reached so
+  far. The status line now reads `complexity / peak` rather than
+  `complexity / 9`, because the theoretical maximum is meaningless here —
+  what matters is what this world built and then lost.
+- **Tunable constants** for all of the above at module level, so the strength
+  of the effect can be swept rather than guessed.
+
+### Measured
+
+Six seeds, 2,000 Myr, `dt=0.5`: 75–117 lineages, biomass 730–790 Gt C,
+complexity peak 2.4–3.2, carbon error +1e-14 to +2e-13.
+
+Five 100% impacts 8 Myr apart at 1,000 Myr:
+
+| after | fidelity | lineages | complexity |
+|---|---|---|---|
+| +100 Myr | 0.14 | 83 | 2.69 |
+| +300 Myr | 0.24 | 77 | 2.55 |
+| +600 Myr | 0.60 | 70 | 3.00 |
+| +1,500 Myr | 0.65 | 62 | 2.56 |
+
+Second seed rebuilds past its pre-catastrophe complexity (2.01 → 2.76 over
+1,500 Myr). Life is stripped to chemotrophy and photography, survives, and
+re-derives over hundreds of millions of years.
+
+### Fixed
+
+- The `impact()` path now damages the seed bank instead of only scaling
+  standing biomass, which is what previously made any severity harmless. A 95%
+  impact used to halve biomass and return to pre-impact levels within 5 Myr
+  without a single extinction.
+
 ## [5.1] — 2026-11-29
 
 Presentation release. The model is unchanged: same genes, same patches, same

@@ -9,15 +9,24 @@ the planet does to it.
 
 Four rules the model is built to obey:
 
-  1. LIFE CONTINUES.   An impact thins the biosphere; it does not reset it.
-                       Dormant spores carry lineages across bad centuries.
+  1. LIFE CONTINUES, BUT NOT NECESSARILY AS WHAT IT WAS.
+                       An impact thins the biosphere rather than resetting it,
+                       and dormant spores carry lineages across bad centuries.
+                       Those spores can be destroyed, and what germinates from
+                       a damaged bank is simpler than what went in. Biomass
+                       comes back in a few tens of Myr; complexity can take
+                       hundreds, and sometimes never returns to its old peak.
   2. CARBON IS CONSERVED. Every atom removed from a pool is credited to
                        another. Accounting is checked every step.
   3. DIVERSITY IS STRUCTURAL. Five metabolisms feed on five separate
                        substrate pools. Depleting one niche does not empty
                        another, so lineages coexist instead of one winner
                        taking the world.
-  4. NO END STATE.      Time runs from 0 MYR forward for as long as you let it.
+  4. CATASTROPHE COSTS STRUCTURE, NOT JUST LIFE.  A lineage reduced by most
+                       of its numbers cannot keep a genome's worth of
+                       adaptations; the survivors regress toward the
+                       ancestral form and have to re-derive them.
+  5. NO END STATE.      Time runs from 0 MYR forward for as long as you let it.
 
 Controls: [space] pause  [+/-] speed  [tab] cycle view  1/2/3 jump to view
           [up/dn] select lineage  [a] impact  [v] flood basalt  [f] flare
@@ -54,6 +63,15 @@ C0, C1, C2, C3, C4, C5, C6, C7, C8, C9 = range(10)
 
 # soft ceiling on lineage count - a performance guard, not a design limit
 MAX_LINEAGES = 260
+
+# How catastrophe turns into lost structure. A lineage reduced below a viable
+# population loses fidelity; lost fidelity is then expressed as a genome that
+# relaxes toward the ancestral form, at EROSION_RATE while it fades and back
+# toward intact at 1/REPAIR_TAU while the lineage is healthy and growing.
+EROSION_RATE = 0.008
+REPAIR_TAU = 90.0
+BOTTLENECK_SOFT = 0.5     # a lineage must lose this fraction before it counts
+BOTTLENECK_SPAN = 0.4     # ... and this much more to be stripped completely
 
 
 def clamp(v, lo=0.0, hi=1.0):
@@ -104,6 +122,19 @@ class Genome:
         for i in range(len(g)):
             if rng.random() < 0.35:
                 g[i] = clamp(g[i] + rng.gauss(0.0, rate))
+        return Genome(g)
+
+    def eroded(self, rng, amount, baseline, rate=0.16):
+        """Fidelity lost. Genes relax back toward the ancestral form.
+
+        This is the only way complexity can go down. A lineage that sheds
+        fidelity does not die - it becomes something simpler, and has to
+        re-derive its specialisations by ordinary mutation from there.
+        """
+        g = list(self.g)
+        for i in range(len(g)):
+            pull = amount * rate * (1.0 + rng.random())
+            g[i] = clamp(g[i] + (baseline[i] - g[i]) * clamp(pull))
         return Genome(g)
 
     def distance(self, other):
@@ -195,6 +226,7 @@ class Clade:
     guild: str = "chemolithotroph"
     generation: int = 0
     strain: int = 0
+    fidelity: float = 1.0       # genetic integrity of the spore bank, 0..1
 
     @property
     def total(self):
@@ -247,9 +279,15 @@ class World:
         self.genealogy = {}
         self.next_id = 1
         self.history = []
+        # the highest complexity the biosphere has ever reached. Complexity is
+        # shown against this rather than against the theoretical maximum,
+        # because what matters is what this world built and then lost.
+        self.peak_complexity = 0.0
         self.chronicle = []
         self.events = []
         self.innovations = {}
+        self.n_extinct = 0
+        self.genesis: List[float] = [0.06] * len(GENES)
 
         # Abiogenesis does not produce one individual. It produces a population
         # of variants - so a run cannot be lost to a single unlucky genome, and
@@ -260,6 +298,10 @@ class World:
                 base[j] = clamp(base[j] + self.rng.gauss(0.0, 0.05))
             patch = self.patches["OCEAN" if i < 3 else "SHELF"]
             self.spawn(self.rng, patch, genome=Genome(base))
+
+        # the ancestral form, against which derived complexity is measured
+        self.genesis = [sum(c.genome.g[k] for c in self.clades) / len(self.clades)
+                        for k in range(len(GENES))]
 
     # -- bookkeeping ---------------------------------------------------------
     def log(self, txt):
@@ -280,6 +322,73 @@ class World:
         if not hasattr(self, "_c0"):
             self._c0 = self.total_carbon()
         return (self.total_carbon() - self._c0) / self._c0
+
+    # -- complexity ---------------------------------------------------------
+    # a gene counts as a capability once it is actually expressed, not merely
+    # non-zero. C8 is a temperature optimum, not a function, so it is excluded.
+    CAPS = (C0, C1, C2, C3, C4, C5, C6, C7, C9)
+    CAP_NAME = {C0: "chemo", C1: "photo", C2: "oxygenic", C3: "O2 resp",
+                C4: "ferment", C5: "predation", C6: "armour", C7: "spores",
+                C9: "motility"}
+    CAP_EXPRESSED = 0.25
+
+    def capabilities(self, c):
+        return [j for j in self.CAPS if c.genome.g[j] > self.CAP_EXPRESSED]
+
+    def complexity(self, c):
+        """How many distinct things a lineage can do.
+
+        One means a bare chemolithotroph. Each capability is a separate
+        adaptation that had to be found and maintained - which is why this can
+        be lost in a catastrophe and has to be re-derived afterwards, and why
+        plain genetic drift cannot inflate it.
+        """
+        return float(len(self.capabilities(c)))
+
+    def max_complexity(self):
+        return float(len(self.CAPS))
+
+    def biocomplexity(self):
+        """Biomass-weighted mean complexity: what the world has actually built."""
+        tot = 0.0
+        acc = 0.0
+        for c in self.living():
+            m = c.total
+            if m <= 0.0:
+                continue
+            tot += m
+            acc += m * self.complexity(c)
+        return acc / tot if tot > 0.0 else 0.0
+
+    def mean_fidelity(self):
+        L = self.living()
+        return sum(c.fidelity for c in L) / len(L) if L else 0.0
+
+    def _damage_spores(self, rng, frac, fidelity_hit, weight=None):
+        """Damage the seed bank itself.
+
+        Spores are the reason a lineage survives a catastrophe, so they are
+        the thing a catastrophe has to be able to take away. Carbon in a
+        destroyed spore goes to the sediment - it does not vanish.
+        """
+        for c in self.clades:
+            if c.spores <= 0.0:
+                continue
+            if weight is None:
+                w = 1.0
+            else:
+                tot = sum(c.bio.values())
+                if tot > 1e-9:
+                    w = sum(m * weight.get(n, 0.0) for n, m in c.bio.items()) / tot
+                else:
+                    w = weight.get(c.top_patch() or "DEEP", 0.25)
+            if w <= 0.0:
+                continue
+            lost = c.spores * min(1.0, frac * w)
+            c.spores -= lost
+            tp = c.top_patch() or "DEEP"
+            self.patches[tp].det += lost
+            c.fidelity = clamp(c.fidelity - fidelity_hit * w)
 
     # -- life ---------------------------------------------------------------
     def spawn(self, rng, patch, genome=None, parent=None, name=None):
@@ -550,6 +659,21 @@ class World:
                         p2.det += c.spores - cap
                         c.spores = cap
 
+            # damage degrades the standing genome as well as the seed bank.
+            # A population under sustained stress cannot hold on to everything
+            # it had built; only a healthy, growing lineage repairs in full.
+            if c.fidelity < 0.995:
+                rate = EROSION_RATE * (1.0 - c.fidelity) * dt
+                g = list(c.genome.g)
+                for j in range(len(g)):
+                    g[j] = clamp(g[j] + (self.genesis[j] - g[j]) * rate)
+                c.genome = Genome(g)
+
+            # a living, growing population repairs its own genome. Damage is
+            # only permanent if the lineage has to sit it out in the bank.
+            if c.total > 0.5:
+                c.fidelity = clamp(c.fidelity + (1.0 - c.fidelity) * dt / REPAIR_TAU)
+
             if c.spores > 0.0:
                 # a spore bank is only durable while something alive is still
                 # feeding it. With no standing population the spores are
@@ -560,6 +684,10 @@ class World:
                 c.spores *= keep
                 tp = c.top_patch() or "DEEP"
                 self.patches[tp].det += decayed
+                # DNA in a dormant bank does not sit still. With nothing
+                # alive repairing it, the lineage comes back less intact.
+                if c.total <= 0.05:
+                    c.fidelity = clamp(c.fidelity * math.exp(-dt / 900.0))
 
             # background extinction - the reason diversity can turn over at all.
             # Small or badly adapted lineages go extinct by chance; a real
@@ -572,16 +700,18 @@ class World:
                 c.bio.clear()
                 c.spores = 0.0
                 c.died = self.myr
+                self.n_extinct += 1
                 deaths.append(c)
                 continue
 
             # extinction needs the seed bank gone too
             if c.total <= 1e-5 and c.spores <= 1e-4:
-                c.died = self.myr
                 tp = c.top_patch() or "DEEP"
                 self.patches[tp].det += c.total + c.spores
                 c.bio.clear()
                 c.spores = 0.0
+                c.died = self.myr
+                self.n_extinct += 1
                 deaths.append(c)
                 continue
 
@@ -593,10 +723,21 @@ class World:
                     if e > best:
                         best, target = e, p
                 if target is not None and best > 10.0:
+                    # coming back from the seed bank is not free. A damaged
+                    # bank germinates a simpler cell - the lineage continues,
+                    # but as less than it was, and must re-derive the rest.
+                    if c.fidelity < 0.995:
+                        c.genome = c.genome.eroded(self.rng, 1.0 - c.fidelity,
+                                                   self.genesis)
+                        c.guild = self.guild_of(
+                            self.metabolism(c, target, target.avail())[1], c)
+                        self.log(f"{c.name} germinates from a damaged spore bank")
+                        c.fidelity = 1.0
                     seed_mass = min(c.spores * 0.5, 1.0)
                     c.spores -= seed_mass
-                    target.det += seed_mass * 0.5
-                    c.bio[target.name] = c.bio.get(target.name, 0.0) + seed_mass * 0.5
+                    # most of a germinating spore is spent, not built
+                    target.det += seed_mass * 0.55
+                    c.bio[target.name] = c.bio.get(target.name, 0.0) + seed_mass * 0.45
                     c.died = None
 
             if tot > 2.0 and c.died is None and len(living) < MAX_LINEAGES:
@@ -644,7 +785,8 @@ class World:
             c.bio[home] = max(0.0, c.bio[home] - moved)
             d = Clade(id=self.next_id, name=make_name(rng),
                       genome=dg, parent=c.id, born=self.myr,
-                      bio={src: moved}, generation=c.generation + 1, guild=c.guild)
+                      bio={src: moved}, generation=c.generation + 1, guild=c.guild,
+                      fidelity=c.fidelity)
             self.next_id += 1
             self.clades.append(d)
             self.genealogy[d.id] = (c.id, d.name, d.guild, d.born, None)
@@ -695,11 +837,13 @@ class World:
 
         if int(self.myr / dt) % max(1, int(4.0 / dt)) == 0:
             s = stats(self)
+            self.peak_complexity = max(self.peak_complexity, s["complexity"])
             self.history.append(dict(
                 myr=self.myr, biomass=s["biomass"], guilds=s["guilds"],
                 ice=self.ice, ch4=self.atm_ch4, weathering=self.weathering,
                 lineages=s["lineages"], o2=self.atm_o2, co2=self.atm_co2,
                 temp=self.temp, spores=s["spores"], detritus=s["detritus"],
+                complexity=s["complexity"], fidelity=s["fidelity"],
             ))
             del self.history[:-8000]
 
@@ -714,23 +858,61 @@ class World:
 
     def impact(self, severity=0.5, label="impact"):
         self.events.append((self.myr, f"{label} {severity:.0%}"))
-        self.log(f"{label} strikes: {severity:.0%} of surface biomass lost")
+        self.log(f"{label} strikes: {severity:.0%} severity")
+        before = {c.id: c.total for c in self.clades}
         for p in self.patches.values():
-            frac = severity * (0.9 if p.name in ("LAND", "OCEAN") else 0.35)
+            surface = p.name in ("LAND", "OCEAN", "SHELF")
+            frac = min(0.98, severity * (1.0 if surface else 0.70))
+            wipe = severity * (0.60 if surface else 0.30)
             for c in self.clades:
                 m = c.bio.get(p.name, 0.0)
-                if m > 0.0:
-                    lost = m * frac * (1.0 - 0.55 * c.genome.g[C7])
-                    p.det += lost
-                    c.bio[p.name] = m - lost
+                if m <= 0.0:
+                    continue
+                # An impact is patchy: in the worst-hit ground nothing survives
+                # at all. This is what turns fractional mortality into real
+                # extinction - a lineage can lose its last surface foothold and
+                # be left with nothing but the seed bank.
+                if self.rng.random() < wipe:
+                    p.det += m
+                    c.bio[p.name] = 0.0
+                    continue
+                lost = m * frac * (1.0 - 0.55 * c.genome.g[C7])
+                p.det += lost
+                c.bio[p.name] = m - lost
+        # the seed bank is exposed as well: burial, heat, the fireball itself.
+        # The vents are the only real refuge.
+        self._damage_spores(self.rng, min(0.96, severity ** 1.4), 0.30 * severity,
+                            {"LAND": 1.0, "OCEAN": 0.90, "SHELF": 0.55,
+                             "DEEP": 0.15, "VENT": 0.03})
+        self._bottleneck(before)
         self.temp -= 6.0 * severity
         release = min(900.0 * severity, self.rock_c * 0.2)
         self.rock_c -= release
         self.atm_co2 += release
         self.ice = clamp(self.ice + severity * 0.5)
 
+    def _bottleneck(self, before):
+        """A population reduced by most of its numbers loses what it had built.
+
+        Not because the survivors were worse adapted, but because a handful of
+        cells cannot maintain a genome's worth of adaptations. This is the
+        mechanism that makes a catastrophe cost complexity rather than only
+        biomass, and it is why recovery has to re-derive it.
+        """
+        for c in self.clades:
+            m0 = before.get(c.id, 0.0)
+            if m0 <= 1e-9:
+                continue
+            killed = 1.0 - c.total / m0
+            # only a genuinely severe bottleneck strips a genome. Losing a third
+            # of a population to an ordinary eruption is survivable.
+            if killed > BOTTLENECK_SOFT:
+                damage = clamp((killed - BOTTLENECK_SOFT) / BOTTLENECK_SPAN)
+                c.fidelity = clamp(c.fidelity * (1.0 - damage))
+
     def flood_basalt(self):
         self.events.append((self.myr, "flood basalt"))
+        before = {c.id: c.total for c in self.clades}
         self.log("flood basalt province erupts")
         release = min(4000.0, self.rock_c * 0.4)
         self.rock_c -= release
@@ -741,12 +923,22 @@ class World:
             for c in self.clades:
                 if c.bio.get(p.name, 0.0) > 0:
                     m = c.bio[p.name]
+                    if p.name == "LAND" and self.rng.random() < 0.25:
+                        p.det += m            # the province is sterilised
+                        c.bio[p.name] = 0.0
+                        continue
                     lost = m * 0.15 * self.rng.random()
                     c.bio[p.name] = m - lost
                     p.det += lost
+        # heat cooks the surface banks; the deep ones mostly persist
+        self._damage_spores(self.rng, 0.40, 0.45,
+                            {"LAND": 1.0, "OCEAN": 0.80, "SHELF": 0.65,
+                             "DEEP": 0.18, "VENT": 0.05})
+        self._bottleneck(before)
 
     def flare(self):
         self.events.append((self.myr, "flare"))
+        before = {c.id: c.total for c in self.clades}
         self.log("radiation flare strips the ozone layer")
         for p in self.patches.values():
             for c in self.clades:
@@ -755,6 +947,12 @@ class World:
                     lost = m * 0.25 * (1.0 - 0.6 * c.genome.g[C6]) * self.rng.random()
                     c.bio[p.name] = m - lost
                     p.det += lost
+        # UV is the one that damages DNA rather than tissue: the bank survives
+        # in numbers but comes back with its genome knocked about
+        self._damage_spores(self.rng, 0.35, 0.35,
+                            {"LAND": 1.0, "OCEAN": 0.85, "SHELF": 0.70,
+                             "DEEP": 0.05, "VENT": 0.0})
+        self._bottleneck(before)
 
     def check_innovations(self):
         for c in self.living():
@@ -784,6 +982,8 @@ def stats(w):
     return dict(
         biomass=bio, lineages=len(living), guilds=len(guilds),
         spores=sum(c.spores for c in w.clades),
+        complexity=w.biocomplexity(), fidelity=w.mean_fidelity(),
+        extinct=w.n_extinct,
         detritus=sum(p.det for p in w.patches.values()),
         guilds_map=guilds, temp=w.temp, o2=w.atm_o2, co2=w.atm_co2,
         patches=len(w.patches),
@@ -804,6 +1004,7 @@ def run_headless(seed, years, dt=0.25, csv_path=None, every=10.0):
             rows.append([round(w.myr, 2), round(s["biomass"], 3), s["lineages"],
                          s["guilds"], round(s["spores"], 2), round(s["detritus"], 1),
                          round(w.temp, 2), round(w.atm_o2, 2), round(w.atm_co2, 1),
+                         round(s["complexity"], 3), round(s["fidelity"], 3),
                          round(w.carbon_error(), 6)])
             nxt += every
     elapsed = time.time() - t0
@@ -811,7 +1012,8 @@ def run_headless(seed, years, dt=0.25, csv_path=None, every=10.0):
         with open(csv_path, "w", newline="") as f:
             wr = csv.writer(f)
             wr.writerow(["myr", "biomass", "lineages", "guilds", "spores",
-                         "detritus", "temp", "o2", "co2", "carbon_err"])
+                         "detritus", "temp", "o2", "co2", "complexity",
+                         "fidelity", "carbon_err"])
             wr.writerows(rows)
     return w, rows, elapsed
 
@@ -1057,7 +1259,12 @@ def _summary(S, w, s):
     S.put(y, 7, f"{fmt_mass(s['biomass']).strip()} Gt C", th["life"] | curses.A_BOLD)
     x = 7 + len(f"{fmt_mass(s['biomass']).strip()} Gt C") + 3
     items = [("spores", f"{s['spores']:.0f}", th["gold"]),
-             ("detritus", f"{s['detritus']:.0f}", th["dim"]),
+             ("complexity", f"{s['complexity']:.1f}/{w.peak_complexity:.1f}",
+              th["good"] if s["complexity"] > 0.85 * w.peak_complexity else
+              th["warn"] if s["complexity"] > 0.6 * w.peak_complexity else th["alert"]),
+             ("fidelity", f"{s['fidelity']:.2f}",
+              th["good"] if s["fidelity"] > 0.7 else
+              th["warn"] if s["fidelity"] > 0.35 else th["alert"]),
              ("lineages", f"{s['lineages']}", th["title"]),
              ("guilds", f"{s['guilds']}/5", th["title"])]
     for label, val, attr in items:
@@ -1144,7 +1351,8 @@ def _view_patches(S, y0, ph, w, s):
         series = [("biomass ", [r["biomass"] for r in w.history],
                    th["life"] if _trend([r["biomass"] for r in w.history]) >= 0 else th["alert"], "{:,.0f}"),
                   ("lineages", [r["lineages"] for r in w.history], th["title"], "{:,.0f}"),
-                  ("guilds  ", [r["guilds"] for r in w.history], th["water"], "{:,.0f}"),
+                  ("complexity", [r.get("complexity", 0.0) for r in w.history], th["good"], "{:.1f}"),
+                  ("fidelity", [r.get("fidelity", 0.0) for r in w.history], th["water"], "{:.2f}"),
                   ("spores  ", [r["spores"] for r in w.history], th["gold"], "{:,.0f}")]
         room = lh - 2                       # rows inside the panel
         per = max(2, room // len(series))
@@ -1188,14 +1396,24 @@ def _view_patches(S, y0, ph, w, s):
 
     sy = gy + gh + 1
     sh = y0 + ph - sy
-    if sh >= 7:
-        S.panel(sy, rx, sh, rw, "SPORES / DETRITUS")
-        S.put(sy + 2, rx + 2, "spores  ", th["dim"])
-        S.put(sy + 2, rx + 12, f"{s['spores']:,.0f}", th["gold"] | curses.A_BOLD)
-        S.put(sy + 3, rx + 2, spark([r["spores"] for r in w.history], rw - 5, g), th["gold"])
-        S.put(sy + 5, rx + 2, "detritus", th["dim"])
-        S.put(sy + 5, rx + 12, f"{s['detritus']:,.0f}", th["dim"] | curses.A_BOLD)
-        S.put(sy + 6, rx + 2, spark([r["detritus"] for r in w.history], rw - 5, g), th["dim"])
+    if sh >= 8:
+        ph2 = min(sh, 9)
+        S.panel(sy, rx, ph2, rw, "SPORES / FIDELITY")
+        fid_attr = (th["good"] if s["fidelity"] > 0.7 else
+                    th["warn"] if s["fidelity"] > 0.35 else th["alert"])
+        rows2 = [("spores  ", f"{s['spores']:,.0f}", th["gold"],
+                  [r["spores"] for r in w.history]),
+                 ("fidelity", f"{s['fidelity']:.2f}", fid_attr,
+                  [r.get("fidelity", 0.0) for r in w.history]),
+                 ("detritus", f"{s['detritus']:,.0f}", th["dim"],
+                  [r["detritus"] for r in w.history])]
+        for i, (label, val, attr, data) in enumerate(rows2):
+            yy = sy + 1 + i * 2
+            if yy + 1 >= sy + ph2:
+                break
+            S.put(yy, rx + 2, label, th["dim"])
+            S.put(yy, rx + 12, val, attr | curses.A_BOLD)
+            S.put(yy + 1, rx + 2, spark(data, rw - 5, g), attr)
 
 
 def _lineage_tree(w, living, budget, g):

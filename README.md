@@ -11,45 +11,81 @@ Life is expected to survive all of that and keep diversifying. Genomes die.
 Life as a whole continues.
 
 ```
-  GAIA v5  open-ended biosphere                                ANOXIC  1,400 MYR   +31.3°C   O2  0.11T   CO2 19,739
- ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  LIFE 849.4 Gt C   spores 158   detritus 536   lineages 108   guilds 4/5                            C err +0.0e+00
- ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- ┌─ PATCHES ──────────────────────────────────────────────────────────┐ ┌─ WHOLE PLANET ───────────────────────────┐
- │ PATCH      TEMP LIGHT  BIOMASS           DIC     H₂    Fe    DET   │ │                                          │
- │ ────────────────────────────────────────────────────────────────   │ │ ▇▇▆▇█▇▇▇▇▇▇▇▆▆▃▅▆▆▆▇▅▅▅▅▆▆▅▁▂▃▄▄▅▅▆▆▆▇▇  │
- │ VENT        93°  0.00     71.5█▍        4842  119.9  59.7     51   │ │ peak 864    min 7                        │
- │ DEEP        22°  0.00    150.0██▉      19755    6.9  88.3    112   │ │                                          │
- │ SHELF       29°  0.55    208.9████     22866    2.0  39.5    119   │ │ now  849.4 Gt C                          │
- │ OCEAN       31°  1.00    255.4█████    28737    1.0   9.7    131   │ │ ███████████████████████████ 98% of peak  │
- │ LAND        33°  1.00    163.6███▏      2912    0.4  29.7    123   │ └──────────────────────────────────────────┘
+  GAIA v5  open-ended biosphere                                              ANOXIC  1,400 MYR   +30.1°C   O2  0.00T   CO2 18,995
+ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  LIFE 784.5 Gt C   spores 59   complexity 2.8/3.2   fidelity 0.70   lineages 61   guilds 3/5                      C err +0.0e+00
+ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ┌─ PATCHES ──────────────────────────────────────────────────────────┐ ┌─ WHOLE PLANET ─────────────────────────────────────────┐
+ │ PATCH      TEMP LIGHT  BIOMASS            DIC     H₂    Fe    DET  │ │                                                        │
+ │ ─────────────────────────────────────────────────────────────────  │ │ ▃▄▄▄▅▅▁▂▃▄▄▅▅▅▅▅▃▁▂▃▄▄▅▅▆▆▆▆▆▆▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇█▇▇▇  │
+ │ VENT        92°  0.00      8.6░░░░░      4798  119.7  59.4     38  │ │ peak 855    min 7                                      │
+ │ DEEP        21°  0.00    158.9░░█▊      19057   11.3  89.8     75  │ │                                                        │
+ │ SHELF       28°  0.55    203.6░███▊     21921    2.0  37.5    135  │ │ now  784.5 Gt C                                        │
+ │ OCEAN       30°  1.00    252.2██████    27430    1.0   8.3    141  │ │ ████████████████████████████████████████▍ 92% of peak  │
+ │ LAND        32°  1.00    161.1░░█▊       2920    0.4  28.1    120  │ └────────────────────────────────────────────────────────┘
  └────────────────────────────────────────────────────────────────────┘
-                                                                        ┌─ GUILDS ─────────────────────────────────┐
- ┌─ LIFE THROUGH TIME ────────────────────────────────────────────────┐ │                                          │
- │ biomass                                                            │ │ chemolithotroph ████████████████    561  │
- │ ▇▇▇▇▇▇▇▇▇▇█▆▇▇▆▆▁▄▆▆▅▇▇▇▇▇▇▆▇▇▇▇▇▇▇▇▇▆▆▄▆▆▆▆▇▆▆▆▆▆▆▆▃▄▅▅▅▆▆▆▆▇▇▇   │ │ phototroph      ███████▎            257  │
- │                                                                    │ │ aerobe          ▋                    23  │
- │ lineages                                                           │ │ predator        ▎                     9  │
- │ ▆▆▇▇▇▇▆▆▇▆▆▆▆▆▅▅▅▅▅▆▇▇██▇▆▅▅▅▅▄▆▆▆▇▇▆▅▅▄▄▅▄▃▃▃▂▁▁▁▁▁▁▁▂▁▂▂▃▃▄▄▅▅   │ │                                          │
- │                                                                    │ └──────────────────────────────────────────┘
- │ guilds                                                             │
- │ █████▁▁▁▁▁▁█████████▁▁▁▁▁▁▁▁▁▁██████████████████████████████████   │ ┌─ SPORES / DETRITUS ──────────────────────┐
- │                                                                    │ │                                          │
- │                                                                    │ │ spores    158                            │
- │                                                                    │ │ ▁▁▁▁▂▂▃▃▄▄▄▅▅▅▅▆▇▇▆▇▇▆▇▇▇▇▆▃▄▄▅▅▅▆▆▆▇▇█  │
- │                                                                    │ │                                          │
- │                                                                    │ │ detritus  536                            │
- │                                                                    │ │ ▆▆▆▆▅▅▄▄▃▃▂▂▂▃▇▆▅▄▅▅▅▅▅▄▄▄▄█▇▆▅▄▃▃▂▂▁▁▁  │
- │                                                                    │ │                                          │
- │                                                                    │ │                                          │
- └────────────────────────────────────────────────────────────────────┘ └──────────────────────────────────────────┘
- ┌─ CHRONICLE ──────────────────────────────────────────────────────────────────────────────────────────────────────┐
- │   1,396  Aquimorpha buds from Caphilus (phototroph)                                                              │
- │   1,396  Halphaga buds from Mephilus (chemolithotroph)                                                           │
- │   1,396  Sulvora goes extinct after 13 Myr                                                                       │
- └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-  space pause  +/- 6.0 Myr/s  tab view  a impact  v basalt  f flare  r rerun  q quit
+                                                                        ┌─ GUILDS ───────────────────────────────────────────────┐
+ ┌─ LIFE THROUGH TIME ────────────────────────────────────────────────┐ │                                                        │
+ │ biomass  ▅▁▂▃▄▄▅▅▅▅▅▃▁▂▃▄▄▅▅▆▆▆▆▆▆▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇█▇▇▇    784   │ │ chemolithotroph ██████████████████████████████    641  │
+ │                                                                    │ │ phototroph      ██████▍                           138  │
+ │                                                                    │ │ predator        ▎                                   6  │
+ │                                                                    │ │                                                        │
+ │ lineages █▇▆▆▆▆▆▇▇▇▆▆▆▆▆▅▅▄▄▄▄▄▃▃▂▂▂▂▂▂▂▂▂▁▁▁▁▁▁▁▁▂▁▁▂▁▁▁     61   │ └────────────────────────────────────────────────────────┘
+ │                                                                    │
+ │                                                                    │ ┌─ SPORES / FIDELITY ────────────────────────────────────┐
+ │                                                                    │ │ spores    59                                           │
+ │ complexity ▁▃▃▃▃▃▃▃▃▃▃▅▇▆▆▆▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇█▇▇▇▇▇  2.8   │ │ ▇▇▇▇▇█▆▆▆▆▆▆▆▆▆▆▅▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▁▁▁  │
+ │                                                                    │ │ fidelity  0.70                                         │
+ │                                                                    │ │ ▁▁▁▁▁▂▂▂▃▃▄▄▄▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▆▆▆▆▆▆▆▆▆▆▇▇▇▇▇▇▇█▇▇▇  │
+ │                                                                    │ │ detritus  508                                          │
+ │ fidelity ▁▁▁▂▃▃▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▅▄▄▄▄▅▆▆▆▆▆▆▆▆▆▆▆▇▇▇▇▇▇█▇▇▇   0.70   │ │ █▇▇▆▆▅▇▇▆▆▅▅▄▄▃▃▅▆▆▅▅▅▅▄▄▄▃▃▃▃▃▂▂▂▂▂▂▂▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁  │
+ │                                                                    │ │                                                        │
+ │                                                                    │ └────────────────────────────────────────────────────────┘
+ │                                                                    │
+ │ spores   █▆▆▆▆▆▆▆▆▆▆▅▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▁▁▁     59   │
+ │                                                                    │
+ │                                                                    │
+ │                                                                    │
+ │                                                                    │
+ │                                                                    │
+ └────────────────────────────────────────────────────────────────────┘
+ ┌─ CHRONICLE ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │   1,386  Ferplasma buds from Ferbacter (chemolithotroph)                                                                       │
+ │   1,386  Coccoderma goes extinct after 106 Myr                                                                                 │
+ │   1,388  Arcola buds from Myxocystis (phototroph)                                                                              │
+ │   1,392  Arbacter goes extinct after 210 Myr                                                                                   │
+ │   1,394  Proplasma goes extinct after 319 Myr                                                                                  │
+ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+  space pause  +/- 4.0 Myr/s  tab view  a impact  v basalt  f flare  r rerun  q quit
 ```
+
+## What life is up against
+
+The sim is built so that a catastrophe costs something real. Two numbers, both
+shown in the status line, carry that:
+
+**Complexity** is how many distinct metabolic capabilities the biosphere is
+running — chemotrophy, photography, oxygenic photosynthesis, O2 respiration,
+fermentation, predation, armour, spores, motility — weighted by biomass. It is
+a count of things lineages actually express, not gene values, so ordinary
+genetic drift cannot inflate it. The denominator is the **peak** this world has
+ever reached, not the theoretical maximum, because what matters is what the
+biosphere built and then lost.
+
+**Fidelity** is the genetic integrity of the standing population and its spore
+bank, from 1.0 (intact) down to 0. A lineage that loses more than half its
+biomass in one catastrophe starts to shed fidelity, and a badly damaged one
+germinates from the spore bank as *something simpler*: genes relax toward the
+ancestral form and whatever metabolic capability that removes has to be
+re-derived by mutation.
+
+So the biosphere can fall back to bare chemotrophy and photography and still be
+alive, with a few tens of lineages and a functioning carbon cycle. That is
+success here. On a 75% impact, biomass drops to about a quarter and returns to
+70% of its old level in 20–40 Myr. On repeated 100% impacts complexity is
+stripped to the floor and takes hundreds of millions of years to build back —
+one seed ends up *more* complex than before (2.01 → 2.76) after 1,500 Myr of
+recovery.
 
 ## Requirements
 
